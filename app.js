@@ -1,0 +1,1847 @@
+// 首爾跨年 5 天 4 夜旅遊網站核心互動邏輯與 localStorage 狀態管理
+
+import {
+  HOTEL_BASE,
+  SEOUL_DISTRICTS,
+  HYUNDAI_CHRISTMAS_INFO,
+  INITIAL_DAYS,
+  INITIAL_FLEX_POOL,
+  INITIAL_PACKING_LIST,
+  INITIAL_JOURNAL
+} from './data/itinerary.js';
+
+import { renderPointToPointMap, buildNaverMapUrl } from './components/map.js';
+
+const STORAGE_KEY = 'seoul_nye_2026_state_v1';
+
+function deepClone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function getDefaultState() {
+  return {
+    days: deepClone(INITIAL_DAYS),
+    flexPool: deepClone(INITIAL_FLEX_POOL),
+    packing: deepClone(INITIAL_PACKING_LIST),
+    journal: deepClone(INITIAL_JOURNAL),
+    reminders: {
+      checkNoticeIso: HYUNDAI_CHRISTMAS_INFO.defaultReminders.checkNoticeIso,
+      bookingAlarmIso: HYUNDAI_CHRISTMAS_INFO.defaultReminders.bookingAlarmIso,
+      browserAlertEnabled: false
+    },
+    settings: {
+      splitCount: 4,
+      currency: 'both',
+      krwPerTwd: 43
+    },
+    activeTab: 'overview',
+    activeLegByDay: { day1: 0, day2: 0, day3: 0, day4: 0, day5: 0 },
+    mapZoomByDay: { day1: 1, day2: 1, day3: 1, day4: 1, day5: 1 }
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return getDefaultState();
+    const parsed = JSON.parse(raw);
+    const def = getDefaultState();
+    return {
+      ...def,
+      ...parsed,
+      reminders: { ...def.reminders, ...(parsed.reminders || {}) },
+      settings: { ...def.settings, ...(parsed.settings || {}) },
+      activeLegByDay: { ...def.activeLegByDay, ...(parsed.activeLegByDay || {}) },
+      mapZoomByDay: { ...def.mapZoomByDay, ...(parsed.mapZoomByDay || {}) }
+    };
+  } catch {
+    return getDefaultState();
+  }
+}
+
+let state = loadState();
+let toastTimer = null;
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatKrw(amount) {
+  return `₩${Math.round(amount).toLocaleString('en-US')}`;
+}
+
+function krwToTwd(amount) {
+  const rate = Math.max(1, Number(state.settings.krwPerTwd) || 43);
+  return Math.round(amount / rate);
+}
+
+function formatMoney(krwAmount) {
+  const { currency } = state.settings;
+  const twd = krwToTwd(krwAmount);
+  if (currency === 'krw') return formatKrw(krwAmount);
+  if (currency === 'twd') return `NT$${twd.toLocaleString('en-US')}`;
+  return `${formatKrw(krwAmount)}（約 NT$${twd.toLocaleString('en-US')}）`;
+}
+
+function formatMoneyCompact(krwAmount) {
+  const { currency } = state.settings;
+  const twd = krwToTwd(krwAmount);
+  if (currency === 'krw') return formatKrw(krwAmount);
+  if (currency === 'twd') return `NT$${twd.toLocaleString('en-US')}`;
+  return `${formatKrw(krwAmount)} / NT$${twd.toLocaleString('en-US')}`;
+}
+
+function getDayTaxiTotal(day) {
+  return (day.legs || []).reduce((sum, l) => sum + (Number(l.fareKrw) || 0), 0);
+}
+
+function getTripTaxiTotal() {
+  return state.days.reduce((sum, d) => sum + getDayTaxiTotal(d), 0);
+}
+
+function getDistrictById(id) {
+  return SEOUL_DISTRICTS.find((d) => d.id === id) || SEOUL_DISTRICTS[0];
+}
+
+function copyText(text, successMsg = '已複製到剪貼簿') {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(
+      () => showToast(successMsg),
+      () => fallbackCopy(text, successMsg)
+    );
+  } else {
+    fallbackCopy(text, successMsg);
+  }
+}
+
+function fallbackCopy(text, successMsg) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    showToast(successMsg);
+  } catch {
+    showToast('無法自動複製，請手動選取文字');
+  }
+  document.body.removeChild(ta);
+}
+
+// ==================== 天氣 SVG 圖示 ====================
+function renderWeatherIcon(iconType) {
+  const map = {
+    sunny: `<svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="5.5" fill="#E3A857"/><g stroke="#E3A857" stroke-width="1.8" stroke-linecap="round"><line x1="14" y1="3" x2="14" y2="5.5"/><line x1="14" y1="22.5" x2="14" y2="25"/><line x1="3" y1="14" x2="5.5" y2="14"/><line x1="22.5" y1="14" x2="25" y2="14"/><line x1="6.2" y1="6.2" x2="8" y2="8"/><line x1="20" y1="20" x2="21.8" y2="21.8"/><line x1="21.8" y1="6.2" x2="20" y2="8"/><line x1="8" y1="20" x2="6.2" y2="21.8"/></g></svg>`,
+    'partly-cloudy': `<svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="4.5" fill="#E3A857"/><path d="M9.5 21H20.5C22.4 21 24 19.4 24 17.5C24 15.7 22.6 14.2 20.8 14C20.2 11.7 18.1 10 15.6 10C12.7 10 10.3 12.3 10.2 15.2C8.4 15.5 7 17 7 18.8C7 20 8.1 21 9.5 21Z" fill="#CFE4EE" stroke="#6B9BB2" stroke-width="1.4"/></svg>`,
+    cloudy: `<svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M7.5 20.5H20.5C22.7 20.5 24.5 18.7 24.5 16.5C24.5 14.5 23 12.8 21 12.6C20.3 9.9 17.9 8 15 8C11.7 8 9 10.6 8.8 13.8C6.6 14.1 5 15.9 5 18.1C5 19.4 6.1 20.5 7.5 20.5Z" fill="#D4E4EC" stroke="#6E93A4" stroke-width="1.5"/></svg>`,
+    'clear-night': `<svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M18.8 17.8C14.7 17.8 11.4 14.5 11.4 10.4C11.4 8.6 12 7 13.1 5.7C9.1 6.3 6 9.8 6 14C6 18.6 9.8 22.4 14.4 22.4C17.8 22.4 20.7 20.3 22 17.3C21 17.6 19.9 17.8 18.8 17.8Z" fill="#5D8BA3"/><circle cx="20.5" cy="8.5" r="1.3" fill="#E3A857"/><circle cx="17.5" cy="6" r="1" fill="#E3A857"/></svg>`,
+    wind: `<svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M4 11H18.5C20.4 11 22 9.6 22 7.8C22 6 20.5 4.8 18.8 4.8C17.3 4.8 16.1 5.8 15.8 7.1" stroke="#3989AA" stroke-width="1.9" stroke-linecap="round"/><path d="M4 15.5H21.5C23.1 15.5 24.5 16.8 24.5 18.4C24.5 20 23.1 21.3 21.5 21.3C20.1 21.3 19 20.4 18.7 19.2" stroke="#5EA3BD" stroke-width="1.9" stroke-linecap="round"/><path d="M4 20H13.5" stroke="#85B8CB" stroke-width="1.9" stroke-linecap="round"/></svg>`,
+    snow: `<svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M7.5 17H20C22 17 23.5 15.5 23.5 13.6C23.5 11.8 22.1 10.3 20.3 10.1C19.7 7.8 17.6 6 15 6C12 6 9.6 8.3 9.5 11.2C7.5 11.5 6 13.1 6 15C6 16.1 6.7 17 7.5 17Z" fill="#DCECF4" stroke="#5E95AE" stroke-width="1.4"/><circle cx="10" cy="21" r="1.4" fill="#3989AA"/><circle cx="14.5" cy="22.8" r="1.4" fill="#3989AA"/><circle cx="19" cy="21" r="1.4" fill="#3989AA"/></svg>`
+  };
+  return map[iconType] || map['partly-cloudy'];
+}
+
+// ==================== 行事曆提醒 (.ics 與 Google Calendar) ====================
+function parseTaiwanLocalToDate(localIso) {
+  // localIso: "YYYY-MM-DDTHH:MM" interpreted in Taiwan UTC+8
+  if (!localIso) return new Date('2026-12-17T09:45:00+08:00');
+  const normalized = localIso.length === 16 ? `${localIso}:00+08:00` : `${localIso}+08:00`;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? new Date('2026-12-17T09:45:00+08:00') : d;
+}
+
+function toIcsUtcString(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return (
+    date.getUTCFullYear() +
+    pad(date.getUTCMonth() + 1) +
+    pad(date.getUTCDate()) +
+    'T' +
+    pad(date.getUTCHours()) +
+    pad(date.getUTCMinutes()) +
+    pad(date.getUTCSeconds()) +
+    'Z'
+  );
+}
+
+function buildGoogleCalendarUrl({ title, startDate, durationMin = 30, details, location }) {
+  const endDate = new Date(startDate.getTime() + durationMin * 60000);
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: title,
+    dates: `${toIcsUtcString(startDate)}/${toIcsUtcString(endDate)}`,
+    details,
+    location
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+function downloadHyundaiIcsFile() {
+  const d1 = parseTaiwanLocalToDate(state.reminders.checkNoticeIso);
+  const d1End = new Date(d1.getTime() + 20 * 60000);
+  const d2 = parseTaiwanLocalToDate(state.reminders.bookingAlarmIso);
+  const d2End = new Date(d2.getTime() + 30 * 60000);
+  const nowStamp = toIcsUtcString(new Date());
+
+  const icsLines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Seoul NYE 2026-2027 Travel Guide//ZH',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:hyundai-check-2026@seoul-nye-guide`,
+    `DTSTAMP:${nowStamp}`,
+    `DTSTART:${toIcsUtcString(d1)}`,
+    `DTEND:${toIcsUtcString(d1End)}`,
+    'SUMMARY:🎄 確認現代百貨聖誕村第4梯搶票公告 (@thehyundai_seoul)',
+    'DESCRIPTION:上官方 IG (https://www.instagram.com/thehyundai_seoul/) 確認第4梯 12/24-12/31 開搶時間，先登入 Klook 或 더현대Hi 帳號準備！',
+    'LOCATION:The Hyundai Seoul 5F Sounds Forest',
+    'BEGIN:VALARM',
+    'TRIGGER:-PT15M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:準備查看現代百貨聖誕村官方搶票公告',
+    'END:VALARM',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    `UID:hyundai-book-2026@seoul-nye-guide`,
+    `DTSTAMP:${nowStamp}`,
+    `DTSTART:${toIcsUtcString(d2)}`,
+    `DTEND:${toIcsUtcString(d2End)}`,
+    'SUMMARY:🔔 搶票！2026 現代百貨聖誕村 12/31 入場門票',
+    'DESCRIPTION:外國旅客 Klook 通道：https://www.klook.com/activity/182181-fast-track-the-hyundai-seoul-christmas-market-ticket/ \\n官方 IG：https://www.instagram.com/thehyundai_seoul/ \\n若沒搶到，12/31 11:25 前到 6F 服務台抽現場候補！',
+    'LOCATION:The Hyundai Seoul 5F Sounds Forest',
+    'BEGIN:VALARM',
+    'TRIGGER:-PT15M',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:15分鐘後開搶現代百貨聖誕村門票！',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+
+  const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'hyundai-christmas-village-2026-reminder.ics';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('已下載 .ics 行事曆提醒檔（含 15 分鐘前鬧鐘）');
+}
+
+// ==================== 導覽列渲染 ====================
+function renderNav() {
+  const nav = document.getElementById('mainNav');
+  if (!nav) return;
+
+  const tabs = [
+    { id: 'overview', label: '總覽', date: '行前＆提醒' },
+    ...state.days.map((d) => ({
+      id: d.id,
+      label: `Day ${d.dayNumber}`,
+      date: d.date,
+      isNye: d.dayNumber === 3
+    })),
+    { id: 'flex-journal', label: '備案＆感想', date: `${state.flexPool.length} 備案` }
+  ];
+
+  nav.innerHTML = tabs
+    .map(
+      (t) => `
+      <button type="button" class="nav-tab ${state.activeTab === t.id ? 'active' : ''} ${t.isNye ? 'nye-tab' : ''}" data-nav="${t.id}">
+        <span>${t.label}</span>
+        <span class="nav-date">${t.date}</span>
+      </button>
+    `
+    )
+    .join('');
+
+  const splitSel = document.getElementById('splitSelect');
+  const curSel = document.getElementById('currencySelect');
+  if (splitSel) splitSel.value = String(state.settings.splitCount);
+  if (curSel) curSel.value = state.settings.currency;
+}
+
+// ==================== 現代百貨聖誕村提醒卡片元件 ====================
+function renderHyundaiChristmasCard(compact = false) {
+  const info = HYUNDAI_CHRISTMAS_INFO;
+  const checkDate = parseTaiwanLocalToDate(state.reminders.checkNoticeIso);
+  const alarmDate = parseTaiwanLocalToDate(state.reminders.bookingAlarmIso);
+
+  const gcalCheckUrl = buildGoogleCalendarUrl({
+    title: '🎄 確認現代百貨聖誕村第4梯搶票公告 (@thehyundai_seoul)',
+    startDate: checkDate,
+    durationMin: 20,
+    details: '檢查 @thehyundai_seoul IG 限動確認 12/24-12/31 開放搶票時間，並提前登入 Klook / 더현대Hi 帳號。',
+    location: 'The Hyundai Seoul 5F Sounds Forest'
+  });
+
+  const gcalAlarmUrl = buildGoogleCalendarUrl({
+    title: '🔔 開搶！2026 現代百貨聖誕村 12/31 門票',
+    startDate: alarmDate,
+    durationMin: 30,
+    details: '外國旅客 Klook 通道：https://www.klook.com/activity/182181-fast-track-the-hyundai-seoul-christmas-market-ticket/\n官方 IG：https://www.instagram.com/thehyundai_seoul/\n備案：12/31 11:25 前至 6F 服務台登記現場候補。',
+    location: 'The Hyundai Seoul 5F Sounds Forest'
+  });
+
+  return `
+    <section class="card hyundai-card" id="hyundaiReminderSection">
+      <div class="hyundai-top">
+        <div>
+          <div class="section-eyebrow amber">排隊抽號＆搶票提醒必看</div>
+          <h2>🎄 ${escapeHtml(info.title)}</h2>
+          <div style="font-size:13px;color:var(--ink-700);">${escapeHtml(info.subtitle)} ｜ ${escapeHtml(info.period)}（${escapeHtml(info.hours)}）</div>
+        </div>
+        <span class="hyundai-alert-pill">⚠️ ${escapeHtml(info.keyAlert)}</span>
+      </div>
+
+      <div class="hyundai-grid">
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--ink-900);">預約梯次與最終第 4 梯開搶預測</div>
+          <div class="rounds-list">
+            ${info.rounds
+              .map(
+                (r) => `
+              <div class="round-item ${r.status}">
+                <div class="round-item-head">
+                  <span>${escapeHtml(r.label)}</span>
+                  <span class="status-tag ${r.status}">${r.status === 'closed' ? '已結束' : '重點目標'}</span>
+                </div>
+                <div>開搶：${escapeHtml(r.open)}</div>
+                <div style="color:var(--ink-500);">參觀：${escapeHtml(r.visit)}</div>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+
+          <div style="font-size:12.5px;font-weight:700;color:var(--ink-900);margin-bottom:8px;">官方登記與查詢網址</div>
+          <div class="official-links-grid">
+            ${info.links
+              .map(
+                (lk) => `
+              <a href="${lk.url}" target="_blank" rel="noopener noreferrer" class="official-link-card">
+                <div class="official-link-top">
+                  <span>${escapeHtml(lk.name)}</span>
+                  <span class="link-badge">${escapeHtml(lk.tag)}</span>
+                </div>
+                <small>${escapeHtml(lk.desc)} ↗</small>
+              </a>
+            `
+              )
+              .join('')}
+          </div>
+
+          ${
+            !compact
+              ? `
+            <div class="walkin-box">
+              <strong>🎫 沒搶到線上票？當日現場抽號碼動線（外國旅客重點！）</strong>
+              <ul>
+                ${info.walkInGuide.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}
+              </ul>
+            </div>
+          `
+              : ''
+          }
+        </div>
+
+        <div class="reminder-panel">
+          <div class="reminder-countdown-strip">
+            <div>
+              <div style="font-size:11px;font-weight:700;color:var(--amber-600);">距離設定搶票提醒還剩</div>
+              <strong id="hyundaiCountdownText" class="tabular">計算中...</strong>
+            </div>
+            <span style="font-size:22px;" aria-hidden="true">⏰</span>
+          </div>
+
+          <div class="reminder-row">
+            <label for="inputCheckNotice">提醒 ① 查官方 IG 公告＆預先登入帳號（台灣時間）</label>
+            <div class="reminder-input-group">
+              <input type="datetime-local" id="inputCheckNotice" value="${escapeHtml(state.reminders.checkNoticeIso)}" />
+              <a href="${gcalCheckUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-blue" style="padding:6px 10px;font-size:12px;">📅 加 Google 行事曆</a>
+            </div>
+          </div>
+
+          <div class="reminder-row">
+            <label for="inputBookingAlarm">提醒 ② 第 4 梯開搶前 15 分鐘鬧鐘（台灣時間）</label>
+            <div class="reminder-input-group">
+              <input type="datetime-local" id="inputBookingAlarm" value="${escapeHtml(state.reminders.bookingAlarmIso)}" />
+              <a href="${gcalAlarmUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-amber" style="padding:6px 10px;font-size:12px;">🔔 加 Google 行事曆</a>
+            </div>
+          </div>
+
+          <div class="reminder-actions">
+            <button type="button" class="btn btn-amber" id="btnDownloadIcs" style="flex:1;">⬇️ 下載 .ics 手機鬧鐘提醒檔</button>
+            <button type="button" class="btn ${state.reminders.browserAlertEnabled ? 'btn-sage' : 'btn-ghost'}" id="btnToggleBrowserAlert">
+              ${state.reminders.browserAlertEnabled ? '✓ 網頁提醒已開啟' : '🔔 開啟網頁提醒'}
+            </button>
+          </div>
+          <small style="font-size:11.5px;color:var(--ink-500);">提示：若官方 IG 公布確切第 4 梯日期有微調，直接修改上方時間欄位即可即時重新產生行事曆與倒數。</small>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+// ==================== 首頁總覽渲染 ====================
+function renderOverview() {
+  const tripTotal = getTripTaxiTotal();
+  const split = state.settings.splitCount;
+  const perPerson = Math.round(tripTotal / split);
+  const maxDayTaxi = Math.max(1, ...state.days.map((d) => getDayTaxiTotal(d)));
+
+  const doneCount = state.packing.filter((p) => p.checked).length;
+  const packPct = state.packing.length ? Math.round((doneCount / state.packing.length) * 100) : 0;
+  const packCategories = [...new Set(state.packing.map((p) => p.category))];
+
+  return `
+    <section class="hero-banner">
+      <div>
+        <div class="section-eyebrow">2026.12.29 — 2027.01.02 · 5 DAYS IN SEOUL</div>
+        <h1 class="hero-title">首爾冬日跨年慢旅指南</h1>
+        <p class="hero-desc">
+          每天早上 11:30 從容出發、不趕場的首爾跨年行程。每一頁都配有<strong>點到點互動首爾地圖</strong>、<strong>搭計程車預算分攤</strong>、<strong>起終點兩地天氣溫差對照</strong>，以及每日 14:00 &amp; 19:15 <strong>舒適餐廳 2 選 1（支援自訂調整）</strong>。
+        </p>
+        <div class="hotel-strip">
+          <div class="hotel-strip-info">
+            <strong>🏠 固定下榻基地：${escapeHtml(HOTEL_BASE.name)}（${escapeHtml(HOTEL_BASE.area)}）</strong>
+            <span>${escapeHtml(HOTEL_BASE.address)}</span>
+          </div>
+          <button type="button" class="btn btn-soft-blue" data-copy-text="${escapeHtml(HOTEL_BASE.address)}" data-copy-msg="已複製飯店韓文地址，可直接給計程車司機看！">
+            複製韓文地址
+          </button>
+          <a href="${buildNaverMapUrl({ ko: HOTEL_BASE.address, name: HOTEL_BASE.name })}" target="_blank" rel="noopener noreferrer" class="btn btn-soft-green">
+            Naver Map ↗
+          </a>
+        </div>
+      </div>
+
+      <div class="countdown-box">
+        <div class="countdown-label">
+          <span>✨ 2027 首爾跨年倒數（韓國時間 KST）</span>
+          <span class="tabular" id="kstClockNow">--:--</span>
+        </div>
+        <div class="countdown-grid tabular">
+          <div class="cd-cell"><span class="cd-num" id="cdDays">--</span><span class="cd-unit">天</span></div>
+          <div class="cd-cell"><span class="cd-num" id="cdHours">--</span><span class="cd-unit">時</span></div>
+          <div class="cd-cell"><span class="cd-num" id="cdMins">--</span><span class="cd-unit">分</span></div>
+          <div class="cd-cell"><span class="cd-num" id="cdSecs">--</span><span class="cd-unit">秒</span></div>
+        </div>
+        <div class="airport-mini-note">
+          <span>✈️ <strong>Day 1 17:00 抵金浦</strong>｜回程機場計程車</span>
+          <strong class="tabular">約 ${formatMoneyCompact(26500)}</strong>
+        </div>
+      </div>
+    </section>
+
+    ${renderHyundaiChristmasCard(false)}
+
+    <section class="overview-grid-2">
+      <div class="card section-card">
+        <div class="section-header-row">
+          <div>
+            <div class="section-eyebrow sage">5 天 4 夜悠閒行程總覽</div>
+            <h2>點擊任一天查看點到點地圖、天氣與餐廳</h2>
+          </div>
+          <button type="button" class="btn btn-soft-blue" data-nav="flex-journal">🔄 彈性備案池（${state.flexPool.length}）＆ 感想牆 →</button>
+        </div>
+
+        <div class="days-card-grid">
+          ${state.days
+            .map((day) => {
+              const dayFare = getDayTaxiTotal(day);
+              const temps = day.legs.flatMap((l) => [l.from.weather.temp, l.to.weather.temp]);
+              const minT = temps.length ? Math.min(...temps) : -3;
+              const maxT = temps.length ? Math.max(...temps) : 0;
+              const selectedRestaurants = (day.meals || [])
+                .map((m) => {
+                  const chosen = m.options.find((o) => o.id === m.selectedId) || m.options[0];
+                  return chosen ? `${m.time} ${chosen.name}` : '';
+                })
+                .filter(Boolean);
+
+              return `
+                <button type="button" class="day-summary-card ${day.dayNumber === 3 ? 'nye' : ''}" data-nav="${day.id}">
+                  <div class="day-card-top">
+                    <span class="day-pill ${day.themeColor}">Day ${day.dayNumber} · ${day.date} (${day.weekday})</span>
+                    <span class="tabular" style="font-size:12px;color:var(--ink-500);">${minT}°C ~ ${maxT}°C</span>
+                  </div>
+                  <h3>${escapeHtml(day.title)}</h3>
+                  <div class="day-summary-meta">
+                    <span>📍 ${day.legs.length} 段移動｜${escapeHtml(day.departNote.split('｜')[0])}</span>
+                    <span>🍽️ ${escapeHtml(selectedRestaurants.join(' / ') || '彈性用餐')}</span>
+                  </div>
+                  <div class="day-summary-footer">
+                    <span>當日計程車預估</span>
+                    <strong class="tabular">${formatMoneyCompact(dayFare)}</strong>
+                  </div>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+
+      <div class="card section-card">
+        <div class="section-eyebrow">5 日計程車總預算</div>
+        <div class="budget-total-big tabular">${formatKrw(tripTotal)}</div>
+        <div style="font-size:13px;color:var(--ink-500);margin-top:2px;" class="tabular">約 NT$${krwToTwd(tripTotal).toLocaleString('en-US')}（不含回程機場）</div>
+        <div class="budget-per-person tabular">👥 ${split} 人平分：每人 ${formatMoneyCompact(perPerson)}</div>
+
+        <div class="budget-bars">
+          ${state.days
+            .map((d) => {
+              const t = getDayTaxiTotal(d);
+              const pct = Math.max(6, Math.round((t / maxDayTaxi) * 100));
+              return `
+                <div class="budget-bar-row">
+                  <div class="budget-bar-head">
+                    <span>Day ${d.dayNumber}（${d.date}）</span>
+                    <strong class="tabular">${formatKrw(t)}</strong>
+                  </div>
+                  <div class="budget-bar-track">
+                    <div class="budget-bar-fill" style="width:${pct}%"></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+
+        <div class="rate-row">
+          <label for="rateInput">參考匯率（1 TWD = KRW）</label>
+          <input type="number" id="rateInput" min="20" max="80" step="0.5" value="${state.settings.krwPerTwd}" />
+        </div>
+      </div>
+    </section>
+
+    <section class="card section-card">
+      <div class="section-header-row">
+        <div>
+          <div class="section-eyebrow sage">冬季首爾保暖與行前準備</div>
+          <h2>🧳 跨年行李 Check-list（已完成 ${doneCount} / ${state.packing.length} 項・${packPct}%）</h2>
+        </div>
+      </div>
+
+      <div class="packing-progress-track">
+        <div class="packing-progress-fill" style="width:${packPct}%"></div>
+      </div>
+
+      <div class="packing-grid">
+        ${packCategories
+          .map(
+            (cat) => `
+          <div class="packing-group">
+            <h4>${escapeHtml(cat)}</h4>
+            ${state.packing
+              .filter((p) => p.category === cat)
+              .map(
+                (item) => `
+              <label class="packing-item ${item.checked ? 'done' : ''}">
+                <input type="checkbox" data-pack-id="${item.id}" ${item.checked ? 'checked' : ''} />
+                <span>${escapeHtml(item.text)}</span>
+              </label>
+            `
+              )
+              .join('')}
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+
+      <form class="inline-add-form" id="addPackingForm">
+        <select name="category" aria-label="行李分類">
+          <option value="極寒保暖穿搭">極寒保暖穿搭</option>
+          <option value="滑雪與跨年裝備">滑雪與跨年裝備</option>
+          <option value="交通預約與 App">交通預約與 App</option>
+          <option value="證件與重要確認">證件與重要確認</option>
+          <option value="自訂清單">自訂清單</option>
+        </select>
+        <input type="text" name="text" placeholder="新增行李或行前待辦項目（例如：滑雪鏡、轉接頭）..." required />
+        <button type="submit" class="btn btn-soft-green">＋ 加入清單</button>
+      </form>
+    </section>
+  `;
+}
+
+// ==================== 每日行程頁渲染 ====================
+function renderWeatherCard(leg) {
+  if (!leg) {
+    return `<div class="card weather-card"><div class="section-eyebrow">起終點兩地天氣</div><p style="font-size:13px;color:var(--ink-500);">請先選擇或新增一段行程。</p></div>`;
+  }
+  const wFrom = leg.from.weather;
+  const wTo = leg.to.weather;
+  const delta = wTo.temp - wFrom.temp;
+  let deltaClass = 'same';
+  let deltaText = '溫差相近';
+  if (delta <= -2) {
+    deltaClass = 'colder';
+    deltaText = `Δ ${delta}°C\n終點較冷`;
+  } else if (delta >= 2) {
+    deltaClass = 'warmer';
+    deltaText = `Δ +${delta}°C\n終點較暖`;
+  } else if (delta !== 0) {
+    deltaText = `Δ ${delta > 0 ? '+' : ''}${delta}°C\n微幅變化`;
+  }
+
+  return `
+    <div class="card weather-card">
+      <div class="section-eyebrow">點到點兩地天氣對照（12 月底微氣候）</div>
+      <div class="weather-pair">
+        <div class="weather-box">
+          <div class="weather-role">起點區域 · ORIGIN</div>
+          <div class="weather-loc" title="${escapeHtml(leg.from.name)}">${escapeHtml(leg.from.name)}</div>
+          <div class="weather-temp-row">
+            ${renderWeatherIcon(wFrom.icon)}
+            <div>
+              <div class="weather-temp tabular">${wFrom.temp}°C</div>
+              <div class="weather-cond">${escapeHtml(wFrom.cond)}</div>
+            </div>
+          </div>
+          <div class="weather-metrics tabular">
+            <span>體感溫度：${wFrom.feels}°C</span>
+            <span>風速 ${wFrom.wind} km/h · 降雨雪 ${wFrom.precip}%</span>
+          </div>
+        </div>
+
+        <div class="weather-delta-pill ${deltaClass}">${escapeHtml(deltaText).replace('\n', '<br/>')}</div>
+
+        <div class="weather-box dest">
+          <div class="weather-role">終點區域 · DESTINATION</div>
+          <div class="weather-loc" title="${escapeHtml(leg.to.name)}">${escapeHtml(leg.to.name)}</div>
+          <div class="weather-temp-row">
+            ${renderWeatherIcon(wTo.icon)}
+            <div>
+              <div class="weather-temp tabular">${wTo.temp}°C</div>
+              <div class="weather-cond">${escapeHtml(wTo.cond)}</div>
+            </div>
+          </div>
+          <div class="weather-metrics tabular">
+            <span>體感溫度：${wTo.feels}°C</span>
+            <span>風速 ${wTo.wind} km/h · 降雨雪 ${wTo.precip}%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="clothing-tip">
+        <strong>🧣 移動穿搭提醒：</strong>${escapeHtml(leg.clothingTip || '冬日首爾室內外溫差大，建議洋蔥式穿搭。')}
+      </div>
+    </div>
+  `;
+}
+
+function renderTaxiCard(day, leg) {
+  const dayTotal = getDayTaxiTotal(day);
+  const tripTotal = getTripTaxiTotal();
+  const split = state.settings.splitCount;
+
+  if (!leg) {
+    return `<div class="card taxi-card"><div class="section-eyebrow">搭計程車預算</div><p style="font-size:13px;color:var(--ink-500);">今日尚無計程車路段。</p></div>`;
+  }
+
+  const legFare = Number(leg.fareKrw) || 0;
+  const perPersonLeg = Math.round(legFare / split);
+  const pctOfTrip = tripTotal > 0 ? Math.round((dayTotal / tripTotal) * 100) : 0;
+
+  return `
+    <div class="card taxi-card">
+      <div class="taxi-top">
+        <div>
+          <div class="section-eyebrow sage">前往搭計程車預算（選中路段）</div>
+          <div class="taxi-price-main tabular">${legFare === 0 ? '一日遊專車（₩0）' : formatMoney(legFare)}</div>
+          <div class="taxi-price-sub tabular">
+            ${legFare === 0 ? '已包含於滑雪草莓團費內' : `👥 ${split} 人平分：每人約 ${formatMoneyCompact(perPersonLeg)}`}
+          </div>
+        </div>
+        <span class="leg-fare-chip ${legFare === 0 ? 'shuttle' : leg.fareType.includes('加成') ? 'surcharge' : ''}">
+          ${escapeHtml(leg.fareType)}
+        </span>
+      </div>
+
+      <div class="taxi-breakdown">
+        <strong>費率明細：</strong>${escapeHtml(leg.fareBreakdown || `約 ${leg.distanceKm} km / ${leg.durationMin} 分鐘`)}
+      </div>
+
+      <div class="taxi-day-compare tabular">
+        <span>當日計程車合計：<strong>${formatMoneyCompact(dayTotal)}</strong>（每人 ${formatMoneyCompact(Math.round(dayTotal / split))}）</span>
+        <span>佔 5 日總車資 ${pctOfTrip}%</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderMealsSection(day) {
+  const meals = day.meals || [];
+  const statusOptions = ['未訂位', '建議提前訂位', '跨年夜必先訂位', '建議確認元旦營業', '視團方安排', '已訂位完成 ✓', '現場候位'];
+
+  return `
+    <div class="meals-section">
+      <div class="section-header-row" style="margin-bottom:4px;">
+        <div>
+          <div class="section-eyebrow amber">行程周邊舒適美食（可自由調整／新增）</div>
+          <h2 style="font-size:18px;">🍽️ 當日用餐推薦與偏好設定</h2>
+        </div>
+        <button type="button" class="btn btn-soft-amber" data-add-meal="${day.id}" style="padding:6px 11px;font-size:12px;">＋ 新增一餐時段</button>
+      </div>
+
+      ${meals
+        .map((meal) => {
+          const isBooked = meal.bookingStatus.includes('已訂位');
+          return `
+            <div class="card meal-block">
+              <div class="meal-header">
+                <div>
+                  <div class="meal-title-row">
+                    <input type="time" class="meal-time-input tabular" value="${escapeHtml(meal.time)}" data-meal-time="${day.id}::${meal.id}" aria-label="修改用餐時間" />
+                    <h3>${escapeHtml(meal.slotLabel)}</h3>
+                    <span class="mini-tag">${escapeHtml(meal.area)}</span>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <select class="booking-status-select ${isBooked ? 'booked' : ''}" data-meal-status="${day.id}::${meal.id}" aria-label="修改訂位狀態">
+                    ${statusOptions
+                      .map((st) => `<option value="${st}" ${meal.bookingStatus === st ? 'selected' : ''}>${st}</option>`)
+                      .join('')}
+                  </select>
+                  <button type="button" class="btn btn-soft-green" style="padding:5px 10px;font-size:12px;" data-open-rest-modal="add" data-day-id="${day.id}" data-meal-id="${meal.id}">
+                    ＋ 新增候選餐廳
+                  </button>
+                </div>
+              </div>
+
+              <p class="meal-note">${escapeHtml(meal.note)}</p>
+
+              <div class="restaurant-grid">
+                ${meal.options
+                  .map((opt, idx) => {
+                    const isSelected = opt.id === meal.selectedId;
+                    const letter = String.fromCharCode(65 + idx);
+                    const naverRestUrl = buildNaverMapUrl({ ko: opt.koName || opt.name, name: opt.name });
+                    return `
+                      <article class="rest-card ${isSelected ? 'selected' : ''}">
+                        <div class="rest-top">
+                          <span class="cuisine-badge cuisine-${escapeHtml(opt.cuisine)}">選項 ${letter} · ${escapeHtml(opt.cuisine)}</span>
+                          <button type="button" class="rest-pick-btn" data-select-rest="${day.id}::${meal.id}::${opt.id}">
+                            ${isSelected ? '✓ 已選這家' : '選這家'}
+                          </button>
+                        </div>
+
+                        <h4 class="rest-name">${escapeHtml(opt.name)} <span style="font-size:12px;font-weight:600;color:var(--amber-600);">${escapeHtml(opt.rating || '')}</span></h4>
+
+                        ${
+                          opt.koName
+                            ? `
+                          <div class="rest-ko-row">
+                            <span>${escapeHtml(opt.koName)}</span>
+                            <button type="button" class="rest-copy-ko" data-copy-text="${escapeHtml(opt.koName)}" data-copy-msg="已複製韓文店名：${escapeHtml(opt.koName)}">複製韓文</button>
+                          </div>
+                        `
+                            : ''
+                        }
+
+                        <p class="rest-desc">${escapeHtml(opt.comfort)}</p>
+                        <div class="rest-sig"><strong>必點：</strong>${escapeHtml(opt.signature)}</div>
+                        <div style="font-size:11.5px;color:var(--ink-500);">
+                          💰 ${escapeHtml(opt.priceRange || '依現場菜單')} ｜ 📌 ${escapeHtml(opt.bookingNote || '無特別備註')}
+                        </div>
+
+                        <div class="rest-footer">
+                          <a href="${naverRestUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--sky-600);font-weight:600;">Naver Map ↗</a>
+                          <div class="rest-footer-actions">
+                            <button type="button" class="btn-ghost-sm" data-open-rest-modal="edit" data-day-id="${day.id}" data-meal-id="${meal.id}" data-option-id="${opt.id}">✏️ 調整餐廳</button>
+                          </div>
+                        </div>
+                      </article>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+function renderDayView(day) {
+  const legs = day.legs || [];
+  let activeIdx = state.activeLegByDay[day.id] || 0;
+  if (activeIdx >= legs.length) activeIdx = Math.max(0, legs.length - 1);
+  state.activeLegByDay[day.id] = activeIdx;
+
+  const activeLeg = legs[activeIdx] || null;
+  const zoomLevel = state.mapZoomByDay[day.id] || 1;
+  const dayFare = getDayTaxiTotal(day);
+  const split = state.settings.splitCount;
+
+  const otherDays = state.days.filter((d) => d.id !== day.id);
+
+  return `
+    <section class="card day-hero ${day.dayNumber === 3 ? 'nye' : ''}">
+      <div class="day-hero-left">
+        <div class="section-eyebrow ${day.themeColor === 'champagne' ? 'amber' : day.themeColor === 'sage' ? 'sage' : ''}">
+          DAY ${day.dayNumber} · ${escapeHtml(day.fullDate)}
+        </div>
+        <h1>${escapeHtml(day.title)}</h1>
+        <p class="day-hero-sub">${escapeHtml(day.subtitle)}</p>
+        <span class="depart-pill">🕒 ${escapeHtml(day.departNote)}</span>
+      </div>
+
+      <div class="day-hero-right">
+        <div class="day-budget-badge tabular">
+          <small>當日計程車總預算（${split} 人平分每人 ${formatMoneyCompact(Math.round(dayFare / split))}）</small>
+          <strong>${formatMoney(dayFare)}</strong>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" data-open-leg-modal="add" data-day-id="${day.id}">＋ 新增景點／路段</button>
+          <button type="button" class="btn btn-soft-green" data-nav="flex-journal">從備案池挑點</button>
+        </div>
+      </div>
+    </section>
+
+    ${day.showHyundaiCard ? renderHyundaiChristmasCard(true) : ''}
+
+    <div class="day-layout">
+      <div>
+        <div class="section-header-row" style="margin-bottom:10px;">
+          <div>
+            <div class="section-eyebrow">點到點移動時間軸（點擊切換地圖與天氣）</div>
+            <h2 style="font-size:18px;">🚕 今日路線與行程安排</h2>
+          </div>
+          <span style="font-size:12px;color:var(--ink-500);">共 ${legs.length} 段移動</span>
+        </div>
+
+        <div class="timeline-stack">
+          ${
+            legs.length === 0
+              ? `
+            <div class="card" style="padding:22px;text-align:center;color:var(--ink-500);">
+              這天目前沒有安排路段，可以點擊右上角「＋ 新增景點／路段」或從備案池移入！
+            </div>
+          `
+              : legs
+                  .map((leg, idx) => {
+                    const isActive = idx === activeIdx;
+                    const isShuttle = Number(leg.fareKrw) === 0;
+                    return `
+                  <article class="leg-card ${isActive ? 'active' : ''}" data-select-leg="${day.id}::${idx}">
+                    <div class="leg-card-top">
+                      <div class="leg-time-badge tabular">
+                        <span class="leg-num-dot">${idx + 1}</span>
+                        <span>${escapeHtml(leg.time)}</span>
+                        <span style="color:var(--ink-500);font-weight:500;">· ${escapeHtml(leg.title)}</span>
+                      </div>
+                      <span class="leg-fare-chip tabular ${isShuttle ? 'shuttle' : leg.fareType.includes('加成') ? 'surcharge' : ''}">
+                        ${isShuttle ? '🚌 專車接送' : `🚕 ${formatMoneyCompact(leg.fareKrw)}`}
+                      </span>
+                    </div>
+
+                    <div class="leg-route-line">
+                      <span>${escapeHtml(leg.from.name)}</span>
+                      <span class="route-arrow">→</span>
+                      <span>${escapeHtml(leg.to.name)}</span>
+                    </div>
+
+                    <p class="leg-activity">${escapeHtml(leg.activity)}</p>
+
+                    <div class="leg-meta-row">
+                      <span class="tabular">
+                        📏 ${leg.distanceKm} km · 約 ${leg.durationMin} 分 ｜ 🌡️ ${leg.from.weather.temp}°C → ${leg.to.weather.temp}°C
+                      </span>
+
+                      <div class="leg-card-actions" data-stop-propagation="true">
+                        <button type="button" class="btn-ghost-sm" data-open-leg-modal="edit" data-day-id="${day.id}" data-leg-id="${leg.id}">✏️ 編輯</button>
+                        <button type="button" class="btn-ghost-sm" data-move-to-flex="${day.id}::${leg.id}" title="當天沒去到？先收進備案池">📦 移至備案</button>
+                        <select class="move-day-select" data-move-leg-day="${day.id}::${leg.id}" aria-label="將此路段移至其他天">
+                          <option value="">📅 挪到...</option>
+                          ${otherDays.map((od) => `<option value="${od.id}">移到 Day ${od.dayNumber} (${od.date})</option>`).join('')}
+                        </select>
+                      </div>
+                    </div>
+                  </article>
+                `;
+                  })
+                  .join('')
+          }
+        </div>
+
+        ${renderMealsSection(day)}
+      </div>
+
+      <aside class="day-right-sticky">
+        ${renderPointToPointMap(day, activeIdx, zoomLevel)}
+        ${renderTaxiCard(day, activeLeg)}
+        ${renderWeatherCard(activeLeg)}
+      </aside>
+    </div>
+  `;
+}
+
+// ==================== 彈性備案與旅伴感想頁 ====================
+function renderFlexAndJournalView() {
+  return `
+    <section class="card day-hero" style="margin-bottom:20px;">
+      <div class="day-hero-left">
+        <div class="section-eyebrow sage">FLEXIBLE SCHEDULE &amp; TRIP MEMORIES</div>
+        <h1>🔄 彈性備案挪動池 ＆ ✍️ 旅伴感想留言板</h1>
+        <p class="day-hero-sub">當天沒去到的景點可以一鍵收回備案池或改挪到別天；走完行程也記得在右側寫下大家的跨年感想與遺珠清單！</p>
+      </div>
+      <div class="day-hero-right">
+        <button type="button" class="btn btn-primary" id="btnCopySummaryTop">📋 一鍵複製完整行程＆回憶摘要</button>
+      </div>
+    </section>
+
+    <div class="flex-journal-grid">
+      <!-- 彈性備案池 -->
+      <section class="card section-card">
+        <div class="section-header-row">
+          <div>
+            <div class="section-eyebrow">若當天沒去到或有空檔可隨時挪動</div>
+            <h2>📦 彈性備案口袋名單（${state.flexPool.length}）</h2>
+          </div>
+        </div>
+
+        <div class="flex-list">
+          ${
+            state.flexPool.length === 0
+              ? `<p style="font-size:13px;color:var(--ink-500);">備案池目前是空的！可以從下方新增想去的口袋名單，或在每日行程中按「📦 移至備案」。</p>`
+              : state.flexPool
+                  .map((item) => {
+                    const distObj = getDistrictById(item.district);
+                    return `
+                  <article class="flex-item">
+                    <div class="flex-item-top">
+                      <div>
+                        <h4>${escapeHtml(item.title)}</h4>
+                        <div style="font-size:12px;color:var(--ink-500);margin-top:2px;">
+                          📍 ${escapeHtml(distObj.label)} ｜ 🚕 從飯店約 ${formatMoneyCompact(item.estimatedFareFromHotel)}（${item.estimatedMin} 分）
+                        </div>
+                      </div>
+                      <button type="button" class="icon-btn" data-delete-flex="${item.id}" title="移除備案">✕</button>
+                    </div>
+
+                    <p style="margin:0;font-size:13px;color:var(--ink-700);">${escapeHtml(item.note)}</p>
+
+                    <div class="flex-controls">
+                      <div class="flex-tags">
+                        ${(item.tags || []).map((tg) => `<span class="mini-tag">${escapeHtml(tg)}</span>`).join('')}
+                      </div>
+                      <div style="display:flex;gap:6px;align-items:center;">
+                        <select class="move-day-select" id="flexTarget-${item.id}" aria-label="選擇要排入的天數">
+                          ${state.days.map((d) => `<option value="${d.id}">排入 Day ${d.dayNumber} (${d.date})</option>`).join('')}
+                        </select>
+                        <button type="button" class="btn btn-soft-green" style="padding:5px 10px;font-size:12px;" data-promote-flex="${item.id}">排入行程</button>
+                      </div>
+                    </div>
+                  </article>
+                `;
+                  })
+                  .join('')
+          }
+        </div>
+
+        <form id="addFlexForm" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:9px;">
+          <div style="font-size:13px;font-weight:700;color:var(--ink-900);">＋ 新增彈性備案景點</div>
+          <div class="form-row-2">
+            <input type="text" name="title" placeholder="景點名稱（例如：清溪川夜景咖啡）" required style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;" />
+            <select name="district" style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;background:#fff;">
+              ${SEOUL_DISTRICTS.map((d) => `<option value="${d.id}">${escapeHtml(d.label)}</option>`).join('')}
+            </select>
+          </div>
+          <input type="text" name="note" placeholder="想去的原因、順路餐廳或備註..." style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;" />
+          <div>
+            <button type="submit" class="btn btn-soft-blue">＋ 加入備案池</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 旅伴跨年感想與回憶留言板 -->
+      <section class="card section-card">
+        <div class="section-header-row">
+          <div>
+            <div class="section-eyebrow amber">寫下這趟跨年的心情與遺珠</div>
+            <h2>✍️ 旅伴旅遊感想＆回憶牆</h2>
+          </div>
+          <span style="font-size:11.5px;color:var(--sage-600);font-weight:600;">● 自動存於瀏覽器</span>
+        </div>
+
+        <label class="field" style="margin-bottom:4px;">
+          <span>旅程總心得＆下次再訪備忘錄</span>
+          <textarea id="journalSummaryInput" class="journal-textarea" placeholder="寫下這次首爾跨年的整體感想、哪些地方沒去到下次補齊...">${escapeHtml(state.journal.summaryNote)}</textarea>
+        </label>
+
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px;">旅伴簽名留言（${state.journal.entries.length} 則）</div>
+        <div class="journal-entries">
+          ${state.journal.entries
+            .map(
+              (entry) => `
+            <article class="journal-entry-card">
+              <div class="journal-entry-head">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <strong style="color:var(--ink-900);">${escapeHtml(entry.author)}</strong>
+                  <span class="mini-tag">${escapeHtml(entry.tag)}</span>
+                  <span style="color:var(--ink-400);">${escapeHtml(entry.date)}</span>
+                </div>
+                <button type="button" class="btn-ghost-sm" style="padding:2px 6px;font-size:11px;" data-delete-journal="${entry.id}">刪除</button>
+              </div>
+              <p>${escapeHtml(entry.text)}</p>
+            </article>
+          `
+            )
+            .join('')}
+        </div>
+
+        <form id="addJournalForm" style="border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:9px;">
+          <div style="font-size:13px;font-weight:700;color:var(--ink-900);">＋ 留下一則旅伴感想</div>
+          <div class="form-row-2">
+            <input type="text" name="author" placeholder="你的名字／暱稱" required style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;" />
+            <select name="tag" style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;background:#fff;">
+              <option value="最愛美食">🍽️ 最愛美食</option>
+              <option value="最美夜景">✨ 最美夜景</option>
+              <option value="滑雪趣事">⛷️ 滑雪趣事</option>
+              <option value="聖誕市集">🎄 聖誕市集</option>
+              <option value="下次必去">📌 下次必去</option>
+              <option value="跨年回憶">🎆 跨年回憶</option>
+            </select>
+          </div>
+          <textarea name="text" rows="2" placeholder="寫下今天最難忘的瞬間、覺得超好吃的菜，或想跟大家說的話..." required style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;resize:vertical;"></textarea>
+          <div>
+            <button type="submit" class="btn btn-sage">✍️ 張貼感想</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  `;
+}
+
+// ==================== 主渲染函數 ====================
+function renderApp() {
+  renderNav();
+  const root = document.getElementById('appRoot');
+  if (!root) return;
+
+  if (state.activeTab === 'overview') {
+    root.innerHTML = renderOverview();
+  } else if (state.activeTab === 'flex-journal') {
+    root.innerHTML = renderFlexAndJournalView();
+  } else {
+    const day = state.days.find((d) => d.id === state.activeTab) || state.days[0];
+    root.innerHTML = renderDayView(day);
+  }
+
+  updateLiveCountdowns();
+}
+
+// ==================== 即時倒數計時（KST 跨年 & 現代百貨搶票） ====================
+function updateLiveCountdowns() {
+  const now = new Date();
+
+  // 韓國現在時間
+  const kstEl = document.getElementById('kstClockNow');
+  if (kstEl) {
+    try {
+      kstEl.textContent = `KST ${now.toLocaleTimeString('zh-TW', {
+        timeZone: 'Asia/Seoul',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      })}`;
+    } catch {
+      kstEl.textContent = 'KST UTC+9';
+    }
+  }
+
+  // 2027 跨年倒數（2027-01-01 00:00:00 KST）
+  const nyeTarget = new Date('2027-01-01T00:00:00+09:00');
+  const diffNye = Math.max(0, nyeTarget.getTime() - now.getTime());
+  const dDays = document.getElementById('cdDays');
+  if (dDays) {
+    const days = Math.floor(diffNye / 86400000);
+    const hours = Math.floor((diffNye % 86400000) / 3600000);
+    const mins = Math.floor((diffNye % 3600000) / 60000);
+    const secs = Math.floor((diffNye % 60000) / 1000);
+    dDays.textContent = String(days).padStart(2, '0');
+    document.getElementById('cdHours').textContent = String(hours).padStart(2, '0');
+    document.getElementById('cdMins').textContent = String(mins).padStart(2, '0');
+    document.getElementById('cdSecs').textContent = String(secs).padStart(2, '0');
+  }
+
+  // 現代百貨第 4 梯開搶倒數
+  const hyundaiCd = document.getElementById('hyundaiCountdownText');
+  if (hyundaiCd) {
+    const target = parseTaiwanLocalToDate(state.reminders.bookingAlarmIso);
+    const diff = target.getTime() - now.getTime();
+    if (diff <= 0) {
+      hyundaiCd.textContent = '已到設定提醒時間！快打開連結搶票！';
+    } else {
+      const dd = Math.floor(diff / 86400000);
+      const hh = Math.floor((diff % 86400000) / 3600000);
+      const mm = Math.floor((diff % 3600000) / 60000);
+      const ss = Math.floor((diff % 60000) / 1000);
+      hyundaiCd.textContent = `${dd} 天 ${String(hh).padStart(2, '0')} 時 ${String(mm).padStart(2, '0')} 分 ${String(ss).padStart(2, '0')} 秒`;
+    }
+  }
+}
+
+// ==================== Modal 管理（路段 & 餐廳） ====================
+function populateDistrictSelects() {
+  const opts = SEOUL_DISTRICTS.map((d) => `<option value="${d.id}">${escapeHtml(d.label)}</option>`).join('');
+  const s1 = document.getElementById('legFromDistrict');
+  const s2 = document.getElementById('legToDistrict');
+  if (s1) s1.innerHTML = opts;
+  if (s2) s2.innerHTML = opts;
+}
+
+function openLegModal(mode, dayId, legId = null) {
+  const backdrop = document.getElementById('legModalBackdrop');
+  const form = document.getElementById('legForm');
+  const titleEl = document.getElementById('legModalTitle');
+  const delBtn = document.getElementById('btnDeleteLeg');
+  const day = state.days.find((d) => d.id === dayId);
+  if (!day || !backdrop || !form) return;
+
+  form.reset();
+  form.elements.dayId.value = dayId;
+
+  if (mode === 'edit' && legId) {
+    const leg = day.legs.find((l) => l.id === legId);
+    if (!leg) return;
+    titleEl.textContent = `編輯 Day ${day.dayNumber} 點到點路段`;
+    delBtn.hidden = false;
+    form.elements.legId.value = leg.id;
+    form.elements.time.value = leg.time;
+    form.elements.fareType.value = leg.fareType;
+    form.elements.title.value = leg.title;
+    form.elements.fromName.value = leg.from.name;
+    form.elements.fromDistrict.value = leg.from.district || 'sogong';
+    form.elements.toName.value = leg.to.name;
+    form.elements.toDistrict.value = leg.to.district || 'sogong';
+    form.elements.fareKrw.value = leg.fareKrw;
+    form.elements.distanceKm.value = leg.distanceKm;
+    form.elements.durationMin.value = leg.durationMin;
+    form.elements.activity.value = leg.activity || '';
+    form.elements.clothingTip.value = leg.clothingTip || '';
+  } else {
+    titleEl.textContent = `新增 Day ${day.dayNumber} 景點／計程車路段`;
+    delBtn.hidden = true;
+    form.elements.legId.value = '';
+    const lastLeg = day.legs[day.legs.length - 1];
+    form.elements.time.value = '15:30';
+    form.elements.fareType.value = '日間標準';
+    form.elements.fromName.value = lastLeg ? lastLeg.to.name : HOTEL_BASE.name;
+    form.elements.fromDistrict.value = lastLeg ? lastLeg.to.district : 'sogong';
+    form.elements.toName.value = '';
+    form.elements.toDistrict.value = 'seongsu';
+    form.elements.fareKrw.value = 9500;
+    form.elements.distanceKm.value = 5.5;
+    form.elements.durationMin.value = 18;
+  }
+
+  backdrop.hidden = false;
+}
+
+function openRestaurantModal(mode, dayId, mealId, optionId = null) {
+  const backdrop = document.getElementById('restaurantModalBackdrop');
+  const form = document.getElementById('restaurantForm');
+  const titleEl = document.getElementById('restaurantModalTitle');
+  const delBtn = document.getElementById('btnDeleteRestaurant');
+  const day = state.days.find((d) => d.id === dayId);
+  const meal = day?.meals?.find((m) => m.id === mealId);
+  if (!meal || !backdrop || !form) return;
+
+  form.reset();
+  form.elements.dayId.value = dayId;
+  form.elements.mealId.value = mealId;
+
+  if (mode === 'edit' && optionId) {
+    const opt = meal.options.find((o) => o.id === optionId);
+    if (!opt) return;
+    titleEl.textContent = `調整餐廳：${opt.name}`;
+    delBtn.hidden = meal.options.length <= 1;
+    form.elements.optionId.value = opt.id;
+    form.elements.name.value = opt.name || '';
+    form.elements.koName.value = opt.koName || '';
+    form.elements.cuisine.value = opt.cuisine || '韓食';
+    form.elements.rating.value = opt.rating || '';
+    form.elements.priceRange.value = opt.priceRange || '';
+    form.elements.comfort.value = opt.comfort || '';
+    form.elements.signature.value = opt.signature || '';
+    form.elements.bookingNote.value = opt.bookingNote || '';
+  } else {
+    titleEl.textContent = `新增候選餐廳（${meal.slotLabel}）`;
+    delBtn.hidden = true;
+    form.elements.optionId.value = '';
+    form.elements.cuisine.value = '韓食';
+    form.elements.rating.value = '4.5★';
+    form.elements.priceRange.value = '₩30,000–45,000 / 人';
+  }
+
+  backdrop.hidden = false;
+}
+
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = true;
+}
+
+// ==================== 匯出 LINE 友善行程與感想摘要 ====================
+function copyCompleteSummary() {
+  const split = state.settings.splitCount;
+  const totalKrw = getTripTaxiTotal();
+  const lines = [
+    '❄️ SEOUL 2026→2027 首爾跨年 5 天 4 夜最終行程＆回憶摘要',
+    `🏠 下榻基地：${HOTEL_BASE.name}（${HOTEL_BASE.address}）`,
+    `🚕 5 日計程車預算：${formatKrw(totalKrw)}（約 NT$${krwToTwd(totalKrw).toLocaleString('en-US')}｜${split} 人平分每人約 NT$${krwToTwd(totalKrw / split).toLocaleString('en-US')}）`,
+    ''
+  ];
+
+  state.days.forEach((d) => {
+    lines.push(`【Day ${d.dayNumber} · ${d.fullDate}】${d.title}`);
+    d.legs.forEach((l) => {
+      lines.push(`  • ${l.time} ${l.from.name} → ${l.to.name}（${l.fareKrw === 0 ? '專車' : formatKrw(l.fareKrw)}）`);
+    });
+    (d.meals || []).forEach((m) => {
+      const chosen = m.options.find((o) => o.id === m.selectedId) || m.options[0];
+      if (chosen) {
+        lines.push(`  🍽️ ${m.time} ${m.slotLabel}：${chosen.name}（${chosen.cuisine}｜${m.bookingStatus}）`);
+      }
+    });
+    lines.push('');
+  });
+
+  if (state.flexPool.length) {
+    lines.push('📦 彈性備案／未去清單：');
+    state.flexPool.forEach((f) => lines.push(`  - ${f.title}`));
+    lines.push('');
+  }
+
+  lines.push('✍️ 旅程總心得：');
+  lines.push(state.journal.summaryNote || '（尚未填寫）');
+  if (state.journal.entries.length) {
+    lines.push('');
+    lines.push('💬 旅伴留言：');
+    state.journal.entries.forEach((e) => {
+      lines.push(`  • [${e.tag}] ${e.author}（${e.date}）：${e.text}`);
+    });
+  }
+
+  copyText(lines.join('\n'), '已複製完整行程、選定餐廳與旅遊感想摘要，可直接貼到 LINE！');
+}
+
+// ==================== 全域事件綁定 ====================
+function bindEvents() {
+  // 全域 Click 代理
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+
+    // 複製文字按鈕
+    const copyBtn = target.closest('[data-copy-text]');
+    if (copyBtn) {
+      e.stopPropagation();
+      copyText(copyBtn.dataset.copyText, copyBtn.dataset.copyMsg || '已複製');
+      return;
+    }
+
+    // 導覽切換
+    const navBtn = target.closest('[data-nav]');
+    if (navBtn) {
+      state.activeTab = navBtn.dataset.nav;
+      saveState();
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    // 關閉 Modal
+    const closeBtn = target.closest('[data-close-modal]');
+    if (closeBtn) {
+      closeModal(closeBtn.dataset.closeModal);
+      return;
+    }
+    if (target.classList.contains('modal-backdrop')) {
+      target.hidden = true;
+      return;
+    }
+
+    // 地圖縮放
+    const zoomBtn = target.closest('[data-map-zoom]');
+    if (zoomBtn) {
+      const dayId = state.activeTab;
+      const cur = state.mapZoomByDay[dayId] || 1;
+      const act = zoomBtn.dataset.mapZoom;
+      if (act === 'in') state.mapZoomByDay[dayId] = Math.min(2.1, Number((cur + 0.3).toFixed(2)));
+      if (act === 'out') state.mapZoomByDay[dayId] = Math.max(1, Number((cur - 0.3).toFixed(2)));
+      if (act === 'reset') state.mapZoomByDay[dayId] = 1;
+      renderApp();
+      return;
+    }
+
+    // 點擊地圖路線 / 站點切換路段
+    const mapLegEl = target.closest('[data-leg-index]');
+    if (mapLegEl && state.activeTab.startsWith('day')) {
+      state.activeLegByDay[state.activeTab] = Number(mapLegEl.dataset.legIndex);
+      saveState();
+      renderApp();
+      return;
+    }
+
+    // 打開行程路段編輯／新增 Modal
+    const openLegBtn = target.closest('[data-open-leg-modal]');
+    if (openLegBtn) {
+      e.stopPropagation();
+      openLegModal(openLegBtn.dataset.openLegModal, openLegBtn.dataset.dayId, openLegBtn.dataset.legId);
+      return;
+    }
+
+    // 將路段移至備案池
+    const flexMoveBtn = target.closest('[data-move-to-flex]');
+    if (flexMoveBtn) {
+      e.stopPropagation();
+      const [dayId, legId] = flexMoveBtn.dataset.moveToFlex.split('::');
+      const day = state.days.find((d) => d.id === dayId);
+      const idx = day?.legs.findIndex((l) => l.id === legId) ?? -1;
+      if (idx >= 0) {
+        const [removed] = day.legs.splice(idx, 1);
+        state.flexPool.unshift({
+          id: `flex-${Date.now()}`,
+          title: `${removed.to.name}（原 Day ${day.dayNumber}）`,
+          district: removed.to.district || 'sogong',
+          time: removed.time,
+          durationNote: '彈性調整',
+          estimatedFareFromHotel: removed.fareKrw || 8000,
+          estimatedDistKm: removed.distanceKm || 4.5,
+          estimatedMin: removed.durationMin || 15,
+          note: removed.activity || `${removed.from.name} → ${removed.to.name}`,
+          tags: [`原 Day ${day.dayNumber}`, '待改期']
+        });
+        saveState();
+        renderApp();
+        showToast(`已將「${removed.to.name}」移至彈性備案池，隨時可排入別天！`);
+      }
+      return;
+    }
+
+    // 點擊時間軸路段卡片切換地圖＆天氣
+    if (!target.closest('[data-stop-propagation]')) {
+      const legCard = target.closest('[data-select-leg]');
+      if (legCard) {
+        const [dayId, idxStr] = legCard.dataset.selectLeg.split('::');
+        state.activeLegByDay[dayId] = Number(idxStr);
+        saveState();
+        renderApp();
+        return;
+      }
+    }
+
+    // 選擇餐廳 A / B / C
+    const pickRestBtn = target.closest('[data-select-rest]');
+    if (pickRestBtn) {
+      const [dayId, mealId, optId] = pickRestBtn.dataset.selectRest.split('::');
+      const meal = state.days.find((d) => d.id === dayId)?.meals?.find((m) => m.id === mealId);
+      if (meal) {
+        meal.selectedId = optId;
+        const chosen = meal.options.find((o) => o.id === optId);
+        saveState();
+        renderApp();
+        showToast(`已選定：${chosen?.name || ''}`);
+      }
+      return;
+    }
+
+    // 打開餐廳編輯／新增 Modal
+    const openRestBtn = target.closest('[data-open-rest-modal]');
+    if (openRestBtn) {
+      openRestaurantModal(
+        openRestBtn.dataset.openRestModal,
+        openRestBtn.dataset.dayId,
+        openRestBtn.dataset.mealId,
+        openRestBtn.dataset.optionId
+      );
+      return;
+    }
+
+    // 新增一餐時段（例如 Day 1 想補加早午餐或宵夜）
+    const addMealBtn = target.closest('[data-add-meal]');
+    if (addMealBtn) {
+      const day = state.days.find((d) => d.id === addMealBtn.dataset.addMeal);
+      if (day) {
+        const newMealId = `meal-${Date.now()}`;
+        const newOptId = `opt-${Date.now()}`;
+        day.meals.push({
+          id: newMealId,
+          slotLabel: '自訂用餐／下午茶時段',
+          time: '16:00',
+          area: '行程周邊',
+          note: '點擊「調整餐廳」可自訂店名、菜系與訂位備註。',
+          bookingStatus: '未訂位',
+          selectedId: newOptId,
+          options: [
+            {
+              id: newOptId,
+              name: '自訂口袋餐廳 A',
+              koName: '',
+              cuisine: '咖啡輕食',
+              rating: '4.5★',
+              priceRange: '₩20,000 / 人',
+              comfort: '點擊右下方「調整餐廳」填寫你喜歡的店家特色！',
+              signature: '招牌甜點與咖啡',
+              bookingNote: '自由安排'
+            }
+          ]
+        });
+        saveState();
+        renderApp();
+        showToast('已新增用餐時段，可點擊「調整餐廳」或「＋ 新增候選餐廳」');
+      }
+      return;
+    }
+
+    // 下載現代百貨 .ics 行事曆檔
+    if (target.closest('#btnDownloadIcs')) {
+      downloadHyundaiIcsFile();
+      return;
+    }
+
+    // 開啟／關閉網頁提醒
+    if (target.closest('#btnToggleBrowserAlert')) {
+      state.reminders.browserAlertEnabled = !state.reminders.browserAlertEnabled;
+      saveState();
+      if (state.reminders.browserAlertEnabled && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+      renderApp();
+      showToast(state.reminders.browserAlertEnabled ? '已開啟現代百貨搶票網頁提醒！' : '已關閉網頁提醒');
+      return;
+    }
+
+    // 備案池排入行程
+    const promoteBtn = target.closest('[data-promote-flex]');
+    if (promoteBtn) {
+      const flexId = promoteBtn.dataset.promoteFlex;
+      const idx = state.flexPool.findIndex((f) => f.id === flexId);
+      const sel = document.getElementById(`flexTarget-${flexId}`);
+      const targetDayId = sel?.value;
+      const day = state.days.find((d) => d.id === targetDayId);
+      if (idx >= 0 && day) {
+        const [item] = state.flexPool.splice(idx, 1);
+        const destDist = getDistrictById(item.district);
+        const prevLeg = day.legs[day.legs.length - 1];
+        const fromInfo = prevLeg
+          ? deepClone(prevLeg.to)
+          : {
+              name: HOTEL_BASE.name,
+              ko: HOTEL_BASE.koName,
+              district: 'sogong',
+              lat: HOTEL_BASE.lat,
+              lng: HOTEL_BASE.lng,
+              weather: { temp: -2, feels: -5, cond: '晴時多雲', wind: 11, precip: 10, icon: 'partly-cloudy' }
+            };
+        day.legs.push({
+          id: `leg-${Date.now()}`,
+          time: item.time || '15:30',
+          title: item.title,
+          from: fromInfo,
+          to: {
+            name: item.title.replace(/（原 Day \d）/, ''),
+            ko: destDist.ko,
+            district: destDist.id,
+            lat: destDist.lat,
+            lng: destDist.lng,
+            weather: {
+              temp: destDist.temp,
+              feels: destDist.feels,
+              cond: destDist.cond,
+              wind: destDist.wind,
+              precip: destDist.precip,
+              icon: destDist.icon
+            }
+          },
+          distanceKm: item.estimatedDistKm || 5.0,
+          durationMin: item.estimatedMin || 18,
+          fareKrw: item.estimatedFareFromHotel || 9000,
+          fareType: '日間標準',
+          fareBreakdown: '自備案池排入之預估計程車費用（可點擊編輯微調）',
+          clothingTip: '外出移動請依兩地體感溫差攜帶圍巾與保暖手套。',
+          activity: item.note
+        });
+        state.activeTab = day.id;
+        state.activeLegByDay[day.id] = day.legs.length - 1;
+        saveState();
+        renderApp();
+        showToast(`已排入 Day ${day.dayNumber}（${day.date}）並更新地圖與計程車預算！`);
+      }
+      return;
+    }
+
+    // 刪除備案項目
+    const delFlexBtn = target.closest('[data-delete-flex]');
+    if (delFlexBtn) {
+      state.flexPool = state.flexPool.filter((f) => f.id !== delFlexBtn.dataset.deleteFlex);
+      saveState();
+      renderApp();
+      showToast('已從備案池移除');
+      return;
+    }
+
+    // 刪除旅伴留言
+    const delJournalBtn = target.closest('[data-delete-journal]');
+    if (delJournalBtn) {
+      state.journal.entries = state.journal.entries.filter((j) => j.id !== delJournalBtn.dataset.deleteJournal);
+      saveState();
+      renderApp();
+      showToast('已刪除該則留言');
+      return;
+    }
+
+    // 複製完整摘要
+    if (target.closest('#btnCopyTripSummary') || target.closest('#btnCopySummaryTop')) {
+      copyCompleteSummary();
+      return;
+    }
+
+    // 還原預設
+    if (target.closest('#btnResetAll')) {
+      if (confirm('確定要還原所有行程、餐廳、行李與提醒設定為預設值嗎？（旅伴感想會一併重設）')) {
+        state = getDefaultState();
+        saveState();
+        renderApp();
+        showToast('已還原全部預設行程與餐廳設定');
+      }
+    }
+  });
+
+  // Change 事件代理（下拉選單、勾選、時間與匯率調整）
+  document.addEventListener('change', (e) => {
+    const target = e.target;
+
+    if (target.id === 'splitSelect') {
+      state.settings.splitCount = Number(target.value) || 4;
+      saveState();
+      renderApp();
+      return;
+    }
+
+    if (target.id === 'currencySelect') {
+      state.settings.currency = target.value;
+      saveState();
+      renderApp();
+      return;
+    }
+
+    if (target.id === 'rateInput') {
+      const val = Number(target.value);
+      if (val >= 20 && val <= 80) {
+        state.settings.krwPerTwd = val;
+        saveState();
+        renderApp();
+      }
+      return;
+    }
+
+    // 行李勾選
+    if (target.dataset.packId) {
+      const item = state.packing.find((p) => p.id === target.dataset.packId);
+      if (item) {
+        item.checked = target.checked;
+        saveState();
+        renderApp();
+      }
+      return;
+    }
+
+    // 現代百貨提醒日期修改
+    if (target.id === 'inputCheckNotice') {
+      state.reminders.checkNoticeIso = target.value;
+      saveState();
+      renderApp();
+      showToast('已更新「查公告」提醒時間與行事曆連結');
+      return;
+    }
+    if (target.id === 'inputBookingAlarm') {
+      state.reminders.bookingAlarmIso = target.value;
+      saveState();
+      renderApp();
+      showToast('已更新「搶票鬧鐘」倒數與行事曆連結');
+      return;
+    }
+
+    // 路段跨天挪動
+    if (target.dataset.moveLegDay && target.value) {
+      const [fromDayId, legId] = target.dataset.moveLegDay.split('::');
+      const toDayId = target.value;
+      const fromDay = state.days.find((d) => d.id === fromDayId);
+      const toDay = state.days.find((d) => d.id === toDayId);
+      const idx = fromDay?.legs.findIndex((l) => l.id === legId) ?? -1;
+      if (idx >= 0 && toDay) {
+        const [moved] = fromDay.legs.splice(idx, 1);
+        toDay.legs.push(moved);
+        saveState();
+        renderApp();
+        showToast(`已將「${moved.to.name}」挪至 Day ${toDay.dayNumber}（${toDay.date}）！`);
+      }
+      return;
+    }
+
+    // 調整用餐時間
+    if (target.dataset.mealTime) {
+      const [dayId, mealId] = target.dataset.mealTime.split('::');
+      const meal = state.days.find((d) => d.id === dayId)?.meals?.find((m) => m.id === mealId);
+      if (meal && target.value) {
+        meal.time = target.value;
+        saveState();
+        showToast(`已調整用餐時間為 ${meal.time}`);
+      }
+      return;
+    }
+
+    // 調整訂位狀態
+    if (target.dataset.mealStatus) {
+      const [dayId, mealId] = target.dataset.mealStatus.split('::');
+      const meal = state.days.find((d) => d.id === dayId)?.meals?.find((m) => m.id === mealId);
+      if (meal) {
+        meal.bookingStatus = target.value;
+        saveState();
+        renderApp();
+        showToast(`訂位狀態已更新為「${meal.bookingStatus}」`);
+      }
+    }
+  });
+
+  // 旅程總感想即時儲存
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'journalSummaryInput') {
+      state.journal.summaryNote = e.target.value;
+      saveState();
+    }
+  });
+
+  // 表單提交事件
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+
+    // 新增行李項目
+    if (form.id === 'addPackingForm') {
+      e.preventDefault();
+      const cat = form.elements.category.value;
+      const text = form.elements.text.value.trim();
+      if (!text) return;
+      state.packing.push({ id: `pk-${Date.now()}`, category: cat, text, checked: false });
+      saveState();
+      renderApp();
+      showToast('已加入冬季行李清單');
+      return;
+    }
+
+    // 儲存行程路段（新增或編輯）
+    if (form.id === 'legForm') {
+      e.preventDefault();
+      const dayId = form.elements.dayId.value;
+      const legId = form.elements.legId.value;
+      const day = state.days.find((d) => d.id === dayId);
+      if (!day) return;
+
+      const fromD = getDistrictById(form.elements.fromDistrict.value);
+      const toD = getDistrictById(form.elements.toDistrict.value);
+
+      const newLegData = {
+        id: legId || `leg-${Date.now()}`,
+        time: form.elements.time.value,
+        title: form.elements.title.value.trim(),
+        from: {
+          name: form.elements.fromName.value.trim(),
+          ko: fromD.ko,
+          district: fromD.id,
+          lat: fromD.lat,
+          lng: fromD.lng,
+          weather: { temp: fromD.temp, feels: fromD.feels, cond: fromD.cond, wind: fromD.wind, precip: fromD.precip, icon: fromD.icon }
+        },
+        to: {
+          name: form.elements.toName.value.trim(),
+          ko: toD.ko,
+          district: toD.id,
+          lat: toD.lat,
+          lng: toD.lng,
+          weather: { temp: toD.temp, feels: toD.feels, cond: toD.cond, wind: toD.wind, precip: toD.precip, icon: toD.icon }
+        },
+        distanceKm: Number(form.elements.distanceKm.value) || 2.0,
+        durationMin: Number(form.elements.durationMin.value) || 10,
+        fareKrw: Number(form.elements.fareKrw.value) || 0,
+        fareType: form.elements.fareType.value,
+        fareBreakdown: `距離約 ${form.elements.distanceKm.value} km · 車程約 ${form.elements.durationMin.value} 分（${form.elements.fareType.value}）`,
+        activity: form.elements.activity.value.trim(),
+        clothingTip: form.elements.clothingTip.value.trim() || '請依兩地體感溫差適時增減圍巾與保暖衣物。'
+      };
+
+      if (legId) {
+        const idx = day.legs.findIndex((l) => l.id === legId);
+        if (idx >= 0) {
+          // 若區域沒變則保留原先微氣候細節
+          if (day.legs[idx].from.district === fromD.id) newLegData.from.weather = day.legs[idx].from.weather;
+          if (day.legs[idx].to.district === toD.id) newLegData.to.weather = day.legs[idx].to.weather;
+          day.legs[idx] = newLegData;
+          state.activeLegByDay[dayId] = idx;
+        }
+      } else {
+        day.legs.push(newLegData);
+        state.activeLegByDay[dayId] = day.legs.length - 1;
+      }
+
+      saveState();
+      closeModal('legModalBackdrop');
+      renderApp();
+      showToast(legId ? '已更新路段與預算' : '已新增景點路段至當日行程');
+      return;
+    }
+
+    // 儲存餐廳（新增或編輯）
+    if (form.id === 'restaurantForm') {
+      e.preventDefault();
+      const dayId = form.elements.dayId.value;
+      const mealId = form.elements.mealId.value;
+      const optionId = form.elements.optionId.value;
+      const meal = state.days.find((d) => d.id === dayId)?.meals?.find((m) => m.id === mealId);
+      if (!meal) return;
+
+      const restData = {
+        id: optionId || `rest-${Date.now()}`,
+        name: form.elements.name.value.trim(),
+        koName: form.elements.koName.value.trim(),
+        cuisine: form.elements.cuisine.value,
+        rating: form.elements.rating.value.trim(),
+        priceRange: form.elements.priceRange.value.trim(),
+        comfort: form.elements.comfort.value.trim(),
+        signature: form.elements.signature.value.trim(),
+        bookingNote: form.elements.bookingNote.value.trim()
+      };
+
+      if (optionId) {
+        const idx = meal.options.findIndex((o) => o.id === optionId);
+        if (idx >= 0) meal.options[idx] = restData;
+      } else {
+        meal.options.push(restData);
+        meal.selectedId = restData.id;
+      }
+
+      saveState();
+      closeModal('restaurantModalBackdrop');
+      renderApp();
+      showToast(optionId ? `已更新餐廳「${restData.name}」` : `已新增並選定餐廳「${restData.name}」`);
+      return;
+    }
+
+    // 新增備案景點
+    if (form.id === 'addFlexForm') {
+      e.preventDefault();
+      const title = form.elements.title.value.trim();
+      const district = form.elements.district.value;
+      const note = form.elements.note.value.trim();
+      if (!title) return;
+      state.flexPool.unshift({
+        id: `flex-${Date.now()}`,
+        title,
+        district,
+        time: '15:00',
+        durationNote: '彈性安排',
+        estimatedFareFromHotel: 9000,
+        estimatedDistKm: 5.0,
+        estimatedMin: 18,
+        note: note || '旅伴自訂口袋備案景點',
+        tags: ['自訂口袋名單']
+      });
+      saveState();
+      renderApp();
+      showToast(`已將「${title}」加入彈性備案池`);
+      return;
+    }
+
+    // 新增旅伴感想
+    if (form.id === 'addJournalForm') {
+      e.preventDefault();
+      const author = form.elements.author.value.trim();
+      const tag = form.elements.tag.value;
+      const text = form.elements.text.value.trim();
+      if (!author || !text) return;
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+      state.journal.entries.unshift({
+        id: `j-${Date.now()}`,
+        author,
+        tag,
+        date: dateStr,
+        text
+      });
+      saveState();
+      renderApp();
+      showToast('已張貼旅伴跨年感想！');
+    }
+  });
+
+  // Modal 刪除按鈕
+  document.getElementById('btnDeleteLeg')?.addEventListener('click', () => {
+    const form = document.getElementById('legForm');
+    const dayId = form.elements.dayId.value;
+    const legId = form.elements.legId.value;
+    const day = state.days.find((d) => d.id === dayId);
+    if (!day) return;
+    day.legs = day.legs.filter((l) => l.id !== legId);
+    state.activeLegByDay[dayId] = 0;
+    saveState();
+    closeModal('legModalBackdrop');
+    renderApp();
+    showToast('已刪除該路段');
+  });
+
+  document.getElementById('btnDeleteRestaurant')?.addEventListener('click', () => {
+    const form = document.getElementById('restaurantForm');
+    const dayId = form.elements.dayId.value;
+    const mealId = form.elements.mealId.value;
+    const optionId = form.elements.optionId.value;
+    const meal = state.days.find((d) => d.id === dayId)?.meals?.find((m) => m.id === mealId);
+    if (!meal || meal.options.length <= 1) return;
+    meal.options = meal.options.filter((o) => o.id !== optionId);
+    if (meal.selectedId === optionId) meal.selectedId = meal.options[0].id;
+    saveState();
+    closeModal('restaurantModalBackdrop');
+    renderApp();
+    showToast('已移除該候選餐廳');
+  });
+}
+
+// ==================== 啟動初始化 ====================
+function init() {
+  populateDistrictSelects();
+  bindEvents();
+  renderApp();
+  setInterval(updateLiveCountdowns, 1000);
+}
+
+init();
