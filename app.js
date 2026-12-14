@@ -3,6 +3,7 @@
 import {
   HOTEL_BASE,
   SEOUL_DISTRICTS,
+  CUSTOM_DISTRICT_OPTION,
   HYUNDAI_CHRISTMAS_INFO,
   INITIAL_DAYS,
   INITIAL_FLEX_POOL,
@@ -122,6 +123,125 @@ function getTripTaxiTotal() {
 
 function getDistrictById(id) {
   return SEOUL_DISTRICTS.find((d) => d.id === id) || SEOUL_DISTRICTS[0];
+}
+
+function buildDistrictSelectOptionsHtml(selectedId = '') {
+  const groups = new Map();
+  for (const d of SEOUL_DISTRICTS) {
+    const g = d.group || '首爾商圈與區域';
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(d);
+  }
+  const groupedHtml = Array.from(groups.entries())
+    .map(
+      ([groupName, list]) =>
+        `<optgroup label="${escapeHtml(groupName)}">${list
+          .map(
+            (d) =>
+              `<option value="${d.id}" ${d.id === selectedId ? 'selected' : ''}>${escapeHtml(d.label)}</option>`
+          )
+          .join('')}</optgroup>`
+    )
+    .join('');
+
+  const customOpt = `<option value="${CUSTOM_DISTRICT_OPTION.id}" ${selectedId === CUSTOM_DISTRICT_OPTION.id ? 'selected' : ''}>${escapeHtml(CUSTOM_DISTRICT_OPTION.label)}</option>`;
+  return `${groupedHtml}${customOpt}`;
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function findNearestDistrict(lat, lng) {
+  let nearest = SEOUL_DISTRICTS[0];
+  let minKm = Infinity;
+  for (const d of SEOUL_DISTRICTS) {
+    const km = haversineKm(lat, lng, d.lat, d.lng);
+    if (km < minKm) {
+      minKm = km;
+      nearest = d;
+    }
+  }
+  return { district: nearest, distanceKm: minKm };
+}
+
+function parseCoordinateText(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return null;
+  // 支援 Google Maps URL (@37.5636,126.9827) 或純數字 (37.5636, 126.9827 / 37.5636 126.9827)
+  const atMatch = text.match(/@(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)/);
+  if (atMatch) {
+    const lat = Number(atMatch[1]);
+    const lng = Number(atMatch[2]);
+    if (isValidLatLng(lat, lng)) return { lat, lng };
+  }
+  const pairMatch = text.match(/(-?\d+(?:\.\d+)?)\s*[,，\s/|]+\s*(-?\d+(?:\.\d+)?)/);
+  if (pairMatch) {
+    const a = Number(pairMatch[1]);
+    const b = Number(pairMatch[2]);
+    if (isValidLatLng(a, b)) return { lat: a, lng: b };
+  }
+  return null;
+}
+
+function isValidLatLng(lat, lng) {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+function describeCustomCoords(lat, lng) {
+  if (!isValidLatLng(lat, lng)) {
+    return { valid: false, message: '⚠️ 座標格式不正確：緯度須介於 -90～90，經度須介於 -180～180。' };
+  }
+  const { district, distanceKm } = findNearestDistrict(lat, lng);
+  const inKorea = lat >= 33 && lat <= 39 && lng >= 124 && lng <= 132;
+  const distText = distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(1)} km`;
+  if (!inKorea) {
+    return {
+      valid: true,
+      nearest: district,
+      distanceKm,
+      message: `✓ 座標 (${lat.toFixed(4)}, ${lng.toFixed(4)}) 已讀取（非韓國常見範圍，仍將投影於地圖邊緣並支援導航連結）。`
+    };
+  }
+  return {
+    valid: true,
+    nearest: district,
+    distanceKm,
+    message: `✓ 已識別位置：鄰近「${district.label}」（直線約 ${distText}），自動套用該區微氣候並精準標記於地圖。`
+  };
+}
+
+function estimateSeoulTaxiFromCoords(lat1, lng1, lat2, lng2, fareType = '日間標準') {
+  if (fareType === '一日遊專車') {
+    const roadKm = Math.max(1, Number((haversineKm(lat1, lng1, lat2, lng2) * 1.28).toFixed(1)));
+    return { distanceKm: roadKm, durationMin: Math.max(15, Math.round(roadKm * 1.4)), fareKrw: 0 };
+  }
+  const straightKm = haversineKm(lat1, lng1, lat2, lng2);
+  const roadKm = Math.max(0.5, Number((straightKm * 1.28).toFixed(1)));
+  const durationMin = Math.max(5, Math.round(roadKm * 2.7 + 4));
+  let baseFare = 4800;
+  let extraKm = Math.max(0, roadKm - 1.6);
+  // 首爾一般計程車估算：起跳 ₩4,800 (1.6km)，之後約 ₩1,000/km + 低速時間費
+  let rawFare = baseFare + extraKm * 1050 + Math.max(0, durationMin - roadKm * 1.8) * 160;
+  if (fareType.includes('+20%')) rawFare *= 1.2;
+  else if (fareType.includes('+40%')) rawFare *= 1.4;
+  else if (fareType.includes('跨年')) rawFare *= 1.15;
+  const fareKrw = Math.max(4800, Math.round(rawFare / 100) * 100);
+  return { distanceKm: roadKm, durationMin, fareKrw };
 }
 
 function copyText(text, successMsg = '已複製到剪貼簿') {
@@ -924,14 +1044,17 @@ function renderFlexAndJournalView() {
               ? `<p style="font-size:13px;color:var(--ink-500);">備案池目前是空的！可以從下方新增想去的口袋名單，或在每日行程中按「📦 移至備案」。</p>`
               : state.flexPool
                   .map((item) => {
-                    const distObj = getDistrictById(item.district);
+                    const isCustom = item.district === CUSTOM_DISTRICT_OPTION.id && isValidLatLng(Number(item.customLat), Number(item.customLng));
+                    const distLabel = isCustom
+                      ? `自定義座標 (${Number(item.customLat).toFixed(4)}, ${Number(item.customLng).toFixed(4)})`
+                      : getDistrictById(item.district).label;
                     return `
                   <article class="flex-item">
                     <div class="flex-item-top">
                       <div>
                         <h4>${escapeHtml(item.title)}</h4>
                         <div style="font-size:12px;color:var(--ink-500);margin-top:2px;">
-                          📍 ${escapeHtml(distObj.label)} ｜ 🚕 從飯店約 ${formatMoneyCompact(item.estimatedFareFromHotel)}（${item.estimatedMin} 分）
+                          📍 ${escapeHtml(distLabel)} ｜ 🚕 從飯店約 ${formatMoneyCompact(item.estimatedFareFromHotel)}（${item.estimatedMin} 分）
                         </div>
                       </div>
                       <button type="button" class="icon-btn" data-delete-flex="${item.id}" title="移除備案">✕</button>
@@ -961,9 +1084,21 @@ function renderFlexAndJournalView() {
           <div style="font-size:13px;font-weight:700;color:var(--ink-900);">＋ 新增彈性備案景點</div>
           <div class="form-row-2">
             <input type="text" name="title" placeholder="景點名稱（例如：清溪川夜景咖啡）" required style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;" />
-            <select name="district" style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;background:#fff;">
-              ${SEOUL_DISTRICTS.map((d) => `<option value="${d.id}">${escapeHtml(d.label)}</option>`).join('')}
+            <select name="district" id="flexDistrictSelect" style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;background:#fff;">
+              ${buildDistrictSelectOptionsHtml()}
             </select>
+          </div>
+          <div class="custom-coord-box" id="flexCustomCoordBox" hidden>
+            <div class="custom-coord-head">
+              <strong>📍 自定義備案座標識別</strong>
+              <span>貼上 Google / Naver 座標自動計算車資與地圖位置</span>
+            </div>
+            <input type="text" name="flexCoordQuick" placeholder="快速貼上座標，例如：37.5636, 126.9827" autocomplete="off" style="padding:7px 9px;border-radius:8px;border:1px solid var(--border-strong);font-size:12.5px;background:#fff;" />
+            <div class="form-row-2">
+              <input type="number" name="flexLat" step="any" min="-90" max="90" placeholder="緯度 Lat（例如 37.5636）" style="padding:7px 9px;border-radius:8px;border:1px solid var(--border-strong);font-size:12.5px;background:#fff;" />
+              <input type="number" name="flexLng" step="any" min="-180" max="180" placeholder="經度 Lng（例如 126.9827）" style="padding:7px 9px;border-radius:8px;border:1px solid var(--border-strong);font-size:12.5px;background:#fff;" />
+            </div>
+            <div class="coord-status" id="flexCoordStatus">請輸入緯度與經度，排入行程後將精準標記於點到點地圖。</div>
           </div>
           <input type="text" name="note" placeholder="想去的原因、順路餐廳或備註..." style="padding:8px 10px;border-radius:9px;border:1px solid var(--border-strong);font-size:13px;" />
           <div>
@@ -1098,11 +1233,158 @@ function updateLiveCountdowns() {
 
 // ==================== Modal 管理 ====================
 function populateDistrictSelects() {
-  const opts = SEOUL_DISTRICTS.map((d) => `<option value="${d.id}">${escapeHtml(d.label)}</option>`).join('');
+  const opts = buildDistrictSelectOptionsHtml();
   const s1 = document.getElementById('legFromDistrict');
   const s2 = document.getElementById('legToDistrict');
   if (s1) s1.innerHTML = opts;
   if (s2) s2.innerHTML = opts;
+}
+
+function updateCoordStatus(prefix) {
+  const isFlex = prefix === 'flex';
+  const form = document.getElementById(isFlex ? 'addFlexForm' : 'legForm');
+  const statusEl = document.getElementById(`${prefix}CoordStatus`);
+  if (!form || !statusEl) return;
+
+  const latStr = form.elements[`${prefix}Lat`]?.value?.trim() || '';
+  const lngStr = form.elements[`${prefix}Lng`]?.value?.trim() || '';
+  statusEl.classList.remove('valid', 'invalid');
+
+  if (!latStr && !lngStr) {
+    statusEl.textContent = isFlex
+      ? '請輸入緯度與經度，排入行程後將精準標記於點到點地圖。'
+      : '請輸入緯度與經度，系統將自動識別位置並投影於地圖上。';
+    return;
+  }
+
+  const lat = Number(latStr);
+  const lng = Number(lngStr);
+  if (!latStr || !lngStr || !isValidLatLng(lat, lng)) {
+    statusEl.classList.add('invalid');
+    statusEl.textContent = '⚠️ 請同時填寫正確的緯度（如 37.5636）與經度（如 126.9827）。';
+    return;
+  }
+
+  const info = describeCustomCoords(lat, lng);
+  statusEl.classList.add(info.valid ? 'valid' : 'invalid');
+  statusEl.textContent = info.message;
+}
+
+function syncCustomCoordBox(prefix) {
+  const isFlex = prefix === 'flex';
+  const form = document.getElementById(isFlex ? 'addFlexForm' : 'legForm');
+  const box = document.getElementById(`${prefix}CustomCoordBox`);
+  if (!form || !box) return;
+
+  const selectName = isFlex ? 'district' : `${prefix}District`;
+  const isCustom = form.elements[selectName]?.value === CUSTOM_DISTRICT_OPTION.id;
+  box.hidden = !isCustom;
+
+  const latInput = form.elements[`${prefix}Lat`];
+  const lngInput = form.elements[`${prefix}Lng`];
+  if (latInput) latInput.required = isCustom;
+  if (lngInput) lngInput.required = isCustom;
+
+  if (isCustom) {
+    updateCoordStatus(prefix);
+  }
+}
+
+function handleCoordQuickInput(prefix, rawValue) {
+  const isFlex = prefix === 'flex';
+  const form = document.getElementById(isFlex ? 'addFlexForm' : 'legForm');
+  if (!form) return;
+  const parsed = parseCoordinateText(rawValue);
+  if (parsed) {
+    form.elements[`${prefix}Lat`].value = Number(parsed.lat.toFixed(6));
+    form.elements[`${prefix}Lng`].value = Number(parsed.lng.toFixed(6));
+  }
+  updateCoordStatus(prefix);
+}
+
+function resolveLegEndpoint(form, prefix, fallbackName) {
+  const distId = form.elements[`${prefix}District`].value;
+  const name = form.elements[`${prefix}Name`].value.trim() || fallbackName;
+  if (distId === CUSTOM_DISTRICT_OPTION.id) {
+    const quickRaw = form.elements[`${prefix}CoordQuick`]?.value?.trim() || '';
+    let latStr = form.elements[`${prefix}Lat`]?.value?.trim() || '';
+    let lngStr = form.elements[`${prefix}Lng`]?.value?.trim() || '';
+    if ((!latStr || !lngStr) && quickRaw) {
+      const parsed = parseCoordinateText(quickRaw);
+      if (parsed) {
+        latStr = String(parsed.lat);
+        lngStr = String(parsed.lng);
+      }
+    }
+    const lat = Number(latStr);
+    const lng = Number(lngStr);
+    if (!latStr || !lngStr || !isValidLatLng(lat, lng)) {
+      return { error: `請為「${prefix === 'from' ? '起點' : '終點'}」輸入正確的自定義緯度與經度（例如：37.5636, 126.9827）` };
+    }
+    const { district: nearest } = findNearestDistrict(lat, lng);
+    return {
+      endpoint: {
+        name,
+        ko: name,
+        district: CUSTOM_DISTRICT_OPTION.id,
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+        weather: {
+          temp: nearest.temp,
+          feels: nearest.feels,
+          cond: nearest.cond,
+          wind: nearest.wind,
+          precip: nearest.precip,
+          icon: nearest.icon
+        }
+      }
+    };
+  }
+
+  const dist = getDistrictById(distId);
+  return {
+    endpoint: {
+      name,
+      ko: dist.ko,
+      district: dist.id,
+      lat: dist.lat,
+      lng: dist.lng,
+      weather: {
+        temp: dist.temp,
+        feels: dist.feels,
+        cond: dist.cond,
+        wind: dist.wind,
+        precip: dist.precip,
+        icon: dist.icon
+      }
+    }
+  };
+}
+
+function estimateRouteInLegForm() {
+  const form = document.getElementById('legForm');
+  if (!form) return;
+  const fromRes = resolveLegEndpoint(form, 'from', '起點');
+  if (fromRes.error) {
+    showToast(fromRes.error);
+    return;
+  }
+  const toRes = resolveLegEndpoint(form, 'to', '終點');
+  if (toRes.error) {
+    showToast(toRes.error);
+    return;
+  }
+  const est = estimateSeoulTaxiFromCoords(
+    fromRes.endpoint.lat,
+    fromRes.endpoint.lng,
+    toRes.endpoint.lat,
+    toRes.endpoint.lng,
+    form.elements.fareType.value
+  );
+  form.elements.distanceKm.value = est.distanceKm;
+  form.elements.durationMin.value = est.durationMin;
+  form.elements.fareKrw.value = est.fareKrw;
+  showToast(`已依座標估算：約 ${est.distanceKm} km・${est.durationMin} 分・${formatMoneyCompact(est.fareKrw)}`);
 }
 
 function openLegModal(mode, dayId, legId = null) {
@@ -1112,6 +1394,10 @@ function openLegModal(mode, dayId, legId = null) {
   const delBtn = document.getElementById('btnDeleteLeg');
   const day = state.days.find((d) => d.id === dayId);
   if (!day || !backdrop || !form) return;
+
+  if (!document.getElementById('legFromDistrict')?.options.length) {
+    populateDistrictSelects();
+  }
 
   form.reset();
   form.elements.dayId.value = dayId;
@@ -1127,8 +1413,18 @@ function openLegModal(mode, dayId, legId = null) {
     form.elements.title.value = leg.title;
     form.elements.fromName.value = leg.from.name;
     form.elements.fromDistrict.value = leg.from.district || 'sogong';
+    if (leg.from.district === CUSTOM_DISTRICT_OPTION.id && isValidLatLng(leg.from.lat, leg.from.lng)) {
+      form.elements.fromLat.value = leg.from.lat;
+      form.elements.fromLng.value = leg.from.lng;
+      form.elements.fromCoordQuick.value = `${leg.from.lat}, ${leg.from.lng}`;
+    }
     form.elements.toName.value = leg.to.name;
     form.elements.toDistrict.value = leg.to.district || 'sogong';
+    if (leg.to.district === CUSTOM_DISTRICT_OPTION.id && isValidLatLng(leg.to.lat, leg.to.lng)) {
+      form.elements.toLat.value = leg.to.lat;
+      form.elements.toLng.value = leg.to.lng;
+      form.elements.toCoordQuick.value = `${leg.to.lat}, ${leg.to.lng}`;
+    }
     form.elements.fareKrw.value = leg.fareKrw;
     form.elements.distanceKm.value = leg.distanceKm;
     form.elements.durationMin.value = leg.durationMin;
@@ -1142,7 +1438,12 @@ function openLegModal(mode, dayId, legId = null) {
     form.elements.time.value = '15:30';
     form.elements.fareType.value = '日間標準';
     form.elements.fromName.value = lastLeg ? lastLeg.to.name : HOTEL_BASE.name;
-    form.elements.fromDistrict.value = lastLeg ? lastLeg.to.district : 'sogong';
+    form.elements.fromDistrict.value = lastLeg ? (lastLeg.to.district || 'sogong') : 'sogong';
+    if (lastLeg?.to?.district === CUSTOM_DISTRICT_OPTION.id && isValidLatLng(lastLeg.to.lat, lastLeg.to.lng)) {
+      form.elements.fromLat.value = lastLeg.to.lat;
+      form.elements.fromLng.value = lastLeg.to.lng;
+      form.elements.fromCoordQuick.value = `${lastLeg.to.lat}, ${lastLeg.to.lng}`;
+    }
     form.elements.toName.value = '';
     form.elements.toDistrict.value = 'seongsu';
     form.elements.fareKrw.value = 9500;
@@ -1150,6 +1451,8 @@ function openLegModal(mode, dayId, legId = null) {
     form.elements.durationMin.value = 18;
   }
 
+  syncCustomCoordBox('from');
+  syncCustomCoordBox('to');
   backdrop.hidden = false;
 }
 
@@ -1306,7 +1609,7 @@ function bindEvents() {
       const idx = day?.legs.findIndex((l) => l.id === legId) ?? -1;
       if (idx >= 0) {
         const [removed] = day.legs.splice(idx, 1);
-        state.flexPool.unshift({
+        const flexEntry = {
           id: `flex-${Date.now()}`,
           title: `${removed.to.name}（原 Day ${day.dayNumber}）`,
           district: removed.to.district || 'sogong',
@@ -1317,7 +1620,12 @@ function bindEvents() {
           estimatedMin: removed.durationMin || 15,
           note: removed.activity || `${removed.from.name} → ${removed.to.name}`,
           tags: [`原 Day ${day.dayNumber}`, '待改期']
-        });
+        };
+        if (removed.to.district === CUSTOM_DISTRICT_OPTION.id && isValidLatLng(removed.to.lat, removed.to.lng)) {
+          flexEntry.customLat = removed.to.lat;
+          flexEntry.customLng = removed.to.lng;
+        }
+        state.flexPool.unshift(flexEntry);
         saveState();
         renderApp();
         showToast(`已將「${removed.to.name}」移至彈性備案池，隨時可排入別天！`);
@@ -1421,7 +1729,11 @@ function bindEvents() {
       const day = state.days.find((d) => d.id === targetDayId);
       if (idx >= 0 && day) {
         const [item] = state.flexPool.splice(idx, 1);
-        const destDist = getDistrictById(item.district);
+        const isCustom = item.district === CUSTOM_DISTRICT_OPTION.id && isValidLatLng(Number(item.customLat), Number(item.customLng));
+        const destLat = isCustom ? Number(item.customLat) : getDistrictById(item.district).lat;
+        const destLng = isCustom ? Number(item.customLng) : getDistrictById(item.district).lng;
+        const destDist = isCustom ? findNearestDistrict(destLat, destLng).district : getDistrictById(item.district);
+        const cleanTitle = item.title.replace(/（原 Day \d）/, '');
         const prevLeg = day.legs[day.legs.length - 1];
         const fromInfo = prevLeg
           ? deepClone(prevLeg.to)
@@ -1439,11 +1751,11 @@ function bindEvents() {
           title: item.title,
           from: fromInfo,
           to: {
-            name: item.title.replace(/（原 Day \d）/, ''),
-            ko: destDist.ko,
-            district: destDist.id,
-            lat: destDist.lat,
-            lng: destDist.lng,
+            name: cleanTitle,
+            ko: isCustom ? cleanTitle : destDist.ko,
+            district: isCustom ? CUSTOM_DISTRICT_OPTION.id : destDist.id,
+            lat: destLat,
+            lng: destLng,
             weather: {
               temp: destDist.temp,
               feels: destDist.feels,
@@ -1505,6 +1817,21 @@ function bindEvents() {
 
   document.addEventListener('change', (e) => {
     const target = e.target;
+
+    if (target.id === 'legFromDistrict') {
+      syncCustomCoordBox('from');
+      return;
+    }
+
+    if (target.id === 'legToDistrict') {
+      syncCustomCoordBox('to');
+      return;
+    }
+
+    if (target.id === 'flexDistrictSelect') {
+      syncCustomCoordBox('flex');
+      return;
+    }
 
     if (target.id === 'currencySelect') {
       state.settings.currency = target.value;
@@ -1588,9 +1915,34 @@ function bindEvents() {
   });
 
   document.addEventListener('input', (e) => {
-    if (e.target.id === 'journalSummaryInput') {
-      state.journal.summaryNote = e.target.value;
+    const t = e.target;
+    if (t.id === 'journalSummaryInput') {
+      state.journal.summaryNote = t.value;
       saveState();
+      return;
+    }
+    if (t.name === 'fromCoordQuick') {
+      handleCoordQuickInput('from', t.value);
+      return;
+    }
+    if (t.name === 'toCoordQuick') {
+      handleCoordQuickInput('to', t.value);
+      return;
+    }
+    if (t.name === 'flexCoordQuick') {
+      handleCoordQuickInput('flex', t.value);
+      return;
+    }
+    if (t.name === 'fromLat' || t.name === 'fromLng') {
+      updateCoordStatus('from');
+      return;
+    }
+    if (t.name === 'toLat' || t.name === 'toLng') {
+      updateCoordStatus('to');
+      return;
+    }
+    if (t.name === 'flexLat' || t.name === 'flexLng') {
+      updateCoordStatus('flex');
     }
   });
 
@@ -1616,29 +1968,23 @@ function bindEvents() {
       const day = state.days.find((d) => d.id === dayId);
       if (!day) return;
 
-      const fromD = getDistrictById(form.elements.fromDistrict.value);
-      const toD = getDistrictById(form.elements.toDistrict.value);
+      const fromRes = resolveLegEndpoint(form, 'from', HOTEL_BASE.name);
+      if (fromRes.error) {
+        showToast(fromRes.error);
+        return;
+      }
+      const toRes = resolveLegEndpoint(form, 'to', '自訂地點');
+      if (toRes.error) {
+        showToast(toRes.error);
+        return;
+      }
 
       const newLegData = {
         id: legId || `leg-${Date.now()}`,
         time: form.elements.time.value,
         title: form.elements.title.value.trim(),
-        from: {
-          name: form.elements.fromName.value.trim(),
-          ko: fromD.ko,
-          district: fromD.id,
-          lat: fromD.lat,
-          lng: fromD.lng,
-          weather: { temp: fromD.temp, feels: fromD.feels, cond: fromD.cond, wind: fromD.wind, precip: fromD.precip, icon: fromD.icon }
-        },
-        to: {
-          name: form.elements.toName.value.trim(),
-          ko: toD.ko,
-          district: toD.id,
-          lat: toD.lat,
-          lng: toD.lng,
-          weather: { temp: toD.temp, feels: toD.feels, cond: toD.cond, wind: toD.wind, precip: toD.precip, icon: toD.icon }
-        },
+        from: fromRes.endpoint,
+        to: toRes.endpoint,
         distanceKm: Number(form.elements.distanceKm.value) || 2.0,
         durationMin: Number(form.elements.durationMin.value) || 10,
         fareKrw: Number(form.elements.fareKrw.value) || 0,
@@ -1651,8 +1997,12 @@ function bindEvents() {
       if (legId) {
         const idx = day.legs.findIndex((l) => l.id === legId);
         if (idx >= 0) {
-          if (day.legs[idx].from.district === fromD.id) newLegData.from.weather = day.legs[idx].from.weather;
-          if (day.legs[idx].to.district === toD.id) newLegData.to.weather = day.legs[idx].to.weather;
+          if (day.legs[idx].from.district === fromRes.endpoint.district && fromRes.endpoint.district !== CUSTOM_DISTRICT_OPTION.id) {
+            newLegData.from.weather = day.legs[idx].from.weather;
+          }
+          if (day.legs[idx].to.district === toRes.endpoint.district && toRes.endpoint.district !== CUSTOM_DISTRICT_OPTION.id) {
+            newLegData.to.weather = day.legs[idx].to.weather;
+          }
           day.legs[idx] = newLegData;
           state.activeLegByDay[dayId] = idx;
         }
@@ -1709,18 +2059,52 @@ function bindEvents() {
       const district = form.elements.district.value;
       const note = form.elements.note.value.trim();
       if (!title) return;
-      state.flexPool.unshift({
+
+      let targetLat, targetLng;
+      const flexItem = {
         id: `flex-${Date.now()}`,
         title,
         district,
         time: '15:00',
         durationNote: '彈性安排',
-        estimatedFareFromHotel: 9000,
-        estimatedDistKm: 5.0,
-        estimatedMin: 18,
         note: note || '旅伴自訂口袋備案景點',
         tags: ['自訂口袋名單']
-      });
+      };
+
+      if (district === CUSTOM_DISTRICT_OPTION.id) {
+        const quickRaw = form.elements.flexCoordQuick?.value?.trim() || '';
+        let latStr = form.elements.flexLat?.value?.trim() || '';
+        let lngStr = form.elements.flexLng?.value?.trim() || '';
+        if ((!latStr || !lngStr) && quickRaw) {
+          const parsed = parseCoordinateText(quickRaw);
+          if (parsed) {
+            latStr = String(parsed.lat);
+            lngStr = String(parsed.lng);
+          }
+        }
+        const lat = Number(latStr);
+        const lng = Number(lngStr);
+        if (!latStr || !lngStr || !isValidLatLng(lat, lng)) {
+          showToast('請填寫正確的自定義緯度與經度（例如：37.5636, 126.9827）');
+          return;
+        }
+        targetLat = Number(lat.toFixed(6));
+        targetLng = Number(lng.toFixed(6));
+        flexItem.customLat = targetLat;
+        flexItem.customLng = targetLng;
+        flexItem.tags.push('自定義座標');
+      } else {
+        const dObj = getDistrictById(district);
+        targetLat = dObj.lat;
+        targetLng = dObj.lng;
+      }
+
+      const est = estimateSeoulTaxiFromCoords(HOTEL_BASE.lat, HOTEL_BASE.lng, targetLat, targetLng);
+      flexItem.estimatedFareFromHotel = est.fareKrw;
+      flexItem.estimatedDistKm = est.distanceKm;
+      flexItem.estimatedMin = est.durationMin;
+
+      state.flexPool.unshift(flexItem);
       saveState();
       renderApp();
       showToast(`已將「${title}」加入彈性備案池`);
@@ -1746,6 +2130,10 @@ function bindEvents() {
       renderApp();
       showToast('已張貼旅伴跨年感想！');
     }
+  });
+
+  document.getElementById('btnEstimateRoute')?.addEventListener('click', () => {
+    estimateRouteInLegForm();
   });
 
   document.getElementById('btnDeleteLeg')?.addEventListener('click', () => {

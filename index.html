@@ -87,23 +87,72 @@
         <div class="form-row-2">
           <label class="field">
             <span>起點名稱</span>
-            <input type="text" name="fromName" required />
+            <input type="text" name="fromName" placeholder="例如：UH Continental Seoul" required />
           </label>
           <label class="field">
-            <span>起點區域（自動帶入地圖座標與天氣）</span>
+            <span>起點商圈／區域（含自定義座標）</span>
             <select name="fromDistrict" id="legFromDistrict"></select>
           </label>
+        </div>
+
+        <div class="custom-coord-box" id="fromCustomCoordBox" hidden>
+          <div class="custom-coord-head">
+            <strong>📍 自定義起點座標識別</strong>
+            <span>可從 Google / Naver Map 直接複製座標貼上</span>
+          </div>
+          <label class="field">
+            <span>快速貼上座標（或 Google Maps 連結）</span>
+            <input type="text" name="fromCoordQuick" placeholder="例如：37.5636, 126.9827" autocomplete="off" />
+          </label>
+          <div class="form-row-2">
+            <label class="field">
+              <span>緯度 Latitude</span>
+              <input type="number" name="fromLat" step="any" min="-90" max="90" placeholder="37.5636" />
+            </label>
+            <label class="field">
+              <span>經度 Longitude</span>
+              <input type="number" name="fromLng" step="any" min="-180" max="180" placeholder="126.9827" />
+            </label>
+          </div>
+          <div class="coord-status" id="fromCoordStatus">請輸入緯度與經度，系統將自動識別位置並投影於地圖上。</div>
         </div>
 
         <div class="form-row-2">
           <label class="field">
             <span>終點名稱</span>
-            <input type="text" name="toName" required />
+            <input type="text" name="toName" placeholder="例如：明洞聖堂、益善洞咖啡廳" required />
           </label>
           <label class="field">
-            <span>終點區域（自動帶入地圖座標與天氣）</span>
+            <span>終點商圈／區域（含自定義座標）</span>
             <select name="toDistrict" id="legToDistrict"></select>
           </label>
+        </div>
+
+        <div class="custom-coord-box" id="toCustomCoordBox" hidden>
+          <div class="custom-coord-head">
+            <strong>📍 自定義終點座標識別</strong>
+            <span>可從 Google / Naver Map 直接複製座標貼上</span>
+          </div>
+          <label class="field">
+            <span>快速貼上座標（或 Google Maps 連結）</span>
+            <input type="text" name="toCoordQuick" placeholder="例如：37.5445, 127.0560" autocomplete="off" />
+          </label>
+          <div class="form-row-2">
+            <label class="field">
+              <span>緯度 Latitude</span>
+              <input type="number" name="toLat" step="any" min="-90" max="90" placeholder="37.5445" />
+            </label>
+            <label class="field">
+              <span>經度 Longitude</span>
+              <input type="number" name="toLng" step="any" min="-180" max="180" placeholder="127.0560" />
+            </label>
+          </div>
+          <div class="coord-status" id="toCoordStatus">請輸入緯度與經度，系統將自動識別位置並投影於地圖上。</div>
+        </div>
+
+        <div class="estimate-route-bar">
+          <span>選定起終點區域或自定義座標後，可一鍵試算：</span>
+          <button type="button" class="btn btn-soft-blue" id="btnEstimateRoute" style="padding:5px 10px;font-size:12px;">🧮 依座標估算距離與車資</button>
         </div>
 
         <div class="form-row-3">

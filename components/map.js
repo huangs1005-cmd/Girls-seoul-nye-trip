@@ -21,9 +21,13 @@ const GIMPO_BOUNDS = {
   maxLat: 37.608
 };
 
+function isSkiCorridorCoord(lat, lng) {
+  return lng > 127.30 && lat > 37.68;
+}
+
 function projectPoint(lat, lng, bounds) {
   // 若是江原道滑雪場（超出首爾東北部甚遠），以東北側滑雪走廊座標呈現，避免市區過度縮小
-  if (lng > 127.25 || lat > 37.68) {
+  if (isSkiCorridorCoord(lat, lng)) {
     return { x: 562, y: 66, isCorridor: true };
   }
   const padX = 44;
@@ -40,10 +44,28 @@ function projectPoint(lat, lng, bounds) {
 }
 
 function getBoundsForDay(day, activeLeg) {
-  const hasGimpo =
-    (activeLeg && (activeLeg.from.district === 'gimpo' || activeLeg.to.district === 'gimpo')) ||
-    day.legs.some((l) => l.from.district === 'gimpo' || l.to.district === 'gimpo');
-  return hasGimpo ? GIMPO_BOUNDS : SEOUL_BOUNDS;
+  const allPoints = [];
+  for (const l of day.legs || []) {
+    if (l.from) allPoints.push(l.from);
+    if (l.to) allPoints.push(l.to);
+  }
+  if (activeLeg?.from) allPoints.push(activeLeg.from);
+  if (activeLeg?.to) allPoints.push(activeLeg.to);
+
+  const hasGimpo = allPoints.some((p) => p.district === 'gimpo');
+  const base = hasGimpo ? { ...GIMPO_BOUNDS } : { ...SEOUL_BOUNDS };
+
+  // 若含自定義座標或大首爾圈外圍商圈（如仁川機場、江南南側等），自動擴展視角範圍
+  for (const p of allPoints) {
+    if (typeof p.lat !== 'number' || typeof p.lng !== 'number') continue;
+    if (isSkiCorridorCoord(p.lat, p.lng)) continue;
+    if (p.lat < 37.20 || p.lat > 37.80 || p.lng < 126.30 || p.lng > 127.35) continue;
+    if (p.lng < base.minLng) base.minLng = p.lng - 0.018;
+    if (p.lng > base.maxLng) base.maxLng = p.lng + 0.018;
+    if (p.lat < base.minLat) base.minLat = p.lat - 0.012;
+    if (p.lat > base.maxLat) base.maxLat = p.lat + 0.012;
+  }
+  return base;
 }
 
 function buildPolylinePath(coords, bounds) {

@@ -1856,6 +1856,78 @@ a {
   background: #ffffff;
 }
 
+.custom-coord-box {
+  background: var(--sky-100);
+  border: 1px dashed var(--sky-border);
+  border-radius: 12px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.custom-coord-box[hidden] {
+  display: none;
+}
+
+.custom-coord-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.custom-coord-head strong {
+  color: var(--sky-600);
+}
+
+.custom-coord-head span {
+  font-size: 11px;
+  color: var(--ink-500);
+}
+
+.custom-coord-box .field input {
+  background: #ffffff;
+}
+
+.coord-status {
+  font-size: 11.5px;
+  color: var(--ink-700);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 9px;
+  line-height: 1.45;
+}
+
+.coord-status.valid {
+  color: var(--sage-600);
+  background: var(--sage-100);
+  border-color: var(--sage-border);
+}
+
+.coord-status.invalid {
+  color: var(--rose-600);
+  background: var(--rose-100);
+  border-color: #f3cfd2;
+}
+
+.estimate-route-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-500);
+}
+
 .modal-footer {
   display: flex;
   justify-content: space-between;

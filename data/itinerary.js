@@ -13,21 +13,48 @@ export const HOTEL_BASE = {
 };
 
 export const SEOUL_DISTRICTS = [
-  { id: 'sogong', label: '小公洞・明洞（UH Continental）', ko: '소공동·명동', lat: 37.5653, lng: 126.9793, temp: -2, feels: -5, wind: 11, precip: 10, cond: '晴時多雲', icon: 'partly-cloudy' },
-  { id: 'gimpo', label: '金浦國際機場 GMP', ko: '김포국제공항', lat: 37.5587, lng: 126.7945, temp: -2, feels: -6, wind: 18, precip: 15, cond: '微風多雲', icon: 'cloudy' },
-  { id: 'gwanghwamun', label: '光化門廣場・市廳', ko: '광화문광장', lat: 37.5724, lng: 126.9769, temp: -3, feels: -7, wind: 16, precip: 15, cond: '晴朗微風', icon: 'clear-night' },
-  { id: 'dongdaemun', label: '東大門歷史文化公園站・DDP', ko: '동대문역사문화공원', lat: 37.5651, lng: 127.0079, temp: -4, feels: -7, wind: 13, precip: 15, cond: '多雲偏冷', icon: 'cloudy' },
-  { id: 'gangwon-ski', label: '江原道滑雪場・草莓園', ko: '강원도 스키장', lat: 37.8220, lng: 127.5870, temp: -9, feels: -15, wind: 24, precip: 50, cond: '陣雪低溫', icon: 'snow' },
-  { id: 'yeouido', label: '汝矣島 The Hyundai Seoul', ko: '여의도 더현대 서울', lat: 37.5259, lng: 126.9284, temp: -3, feels: -7, wind: 19, precip: 20, cond: '河風晴冷', icon: 'wind' },
-  { id: 'jamsil', label: '蠶室 樂天世界塔・石村湖', ko: '잠실 롯데월드타워', lat: 37.5125, lng: 127.1025, temp: -6, feels: -11, wind: 21, precip: 30, cond: '偶飄微雪', icon: 'snow' },
-  { id: 'anguk', label: '安國・北村韓屋・三清洞', ko: '안국·북촌·삼청동', lat: 37.5796, lng: 126.9830, temp: -3, feels: -7, wind: 14, precip: 10, cond: '冬日晴朗', icon: 'sunny' },
-  { id: 'seongsu', label: '聖水洞・首爾林', ko: '성수동', lat: 37.5445, lng: 127.0560, temp: -1, feels: -4, wind: 12, precip: 10, cond: '晴朗舒適', icon: 'sunny' },
-  { id: 'hannam', label: '漢南洞・梨泰院', ko: '한남동', lat: 37.5364, lng: 127.0016, temp: 1, feels: -2, wind: 9, precip: 10, cond: '向陽暖晴', icon: 'sunny' },
-  { id: 'yeonnam', label: '延南洞・弘大林蔭道', ko: '연남동·홍대', lat: 37.5618, lng: 126.9248, temp: -2, feels: -5, wind: 13, precip: 15, cond: '乾冷晴朗', icon: 'partly-cloudy' },
-  { id: 'apgujeong', label: '狎鷗亭羅德奧・島山公園', ko: '압구정·도산공원', lat: 37.5262, lng: 127.0385, temp: -1, feels: -4, wind: 12, precip: 10, cond: '晴朗微涼', icon: 'partly-cloudy' },
-  { id: 'ikseon', label: '益善洞韓屋咖啡街', ko: '익선동', lat: 37.5744, lng: 126.9896, temp: -1, feels: -3, wind: 8, precip: 10, cond: '巷弄避風', icon: 'sunny' },
-  { id: 'namsan', label: '南山 N 首爾塔', ko: 'N서울타워', lat: 37.5512, lng: 126.9882, temp: -6, feels: -11, wind: 22, precip: 15, cond: '山頂強風', icon: 'wind' }
+  // 市中心・中區・鐘路
+  { id: 'sogong', group: '市中心・中區・鐘路', label: '小公洞・市廳（UH Continental 飯店）', ko: '소공동·시청', lat: 37.5653, lng: 126.9793, temp: -2, feels: -5, wind: 11, precip: 10, cond: '晴時多雲', icon: 'partly-cloudy' },
+  { id: 'myeongdong', group: '市中心・中區・鐘路', label: '明洞商圈・南大門市場', ko: '명동·남대문', lat: 37.5636, lng: 126.9827, temp: -2, feels: -5, wind: 11, precip: 10, cond: '晴時多雲', icon: 'partly-cloudy' },
+  { id: 'euljiro', group: '市中心・中區・鐘路', label: '乙支路・忠武路', ko: '을지로·충무로', lat: 37.5660, lng: 126.9910, temp: -2, feels: -5, wind: 11, precip: 10, cond: '晴朗乾冷', icon: 'partly-cloudy' },
+  { id: 'gwanghwamun', group: '市中心・中區・鐘路', label: '光化門廣場・清溪川', ko: '광화문광장', lat: 37.5724, lng: 126.9769, temp: -3, feels: -7, wind: 16, precip: 15, cond: '晴朗微風', icon: 'clear-night' },
+  { id: 'seochon', group: '市中心・中區・鐘路', label: '西村・景福宮', ko: '서촌·경복궁', lat: 37.5796, lng: 126.9718, temp: -3, feels: -7, wind: 14, precip: 10, cond: '冬日晴朗', icon: 'sunny' },
+  { id: 'anguk', group: '市中心・中區・鐘路', label: '安國・北村韓屋・三清洞', ko: '안국·북촌·삼청동', lat: 37.5796, lng: 126.9830, temp: -3, feels: -7, wind: 14, precip: 10, cond: '冬日晴朗', icon: 'sunny' },
+  { id: 'insadong', group: '市中心・中區・鐘路', label: '仁寺洞・鐘路', ko: '인사동·종로', lat: 37.5742, lng: 126.9857, temp: -2, feels: -5, wind: 11, precip: 10, cond: '晴朗微涼', icon: 'sunny' },
+  { id: 'ikseon', group: '市中心・中區・鐘路', label: '益善洞韓屋咖啡街', ko: '익선동', lat: 37.5744, lng: 126.9896, temp: -1, feels: -3, wind: 8, precip: 10, cond: '巷弄避風', icon: 'sunny' },
+  { id: 'dongdaemun', group: '市中心・中區・鐘路', label: '東大門商圈・DDP', ko: '동대문역사문화공원', lat: 37.5651, lng: 127.0079, temp: -4, feels: -7, wind: 13, precip: 15, cond: '多雲偏冷', icon: 'cloudy' },
+  { id: 'namsan', group: '市中心・中區・鐘路', label: '南山 N 首爾塔', ko: 'N서울타워', lat: 37.5512, lng: 126.9882, temp: -6, feels: -11, wind: 22, precip: 15, cond: '山頂強風', icon: 'wind' },
+  { id: 'seoul-station', group: '市中心・中區・鐘路', label: '首爾站・樂天超市', ko: '서울역', lat: 37.5547, lng: 126.9707, temp: -2, feels: -6, wind: 13, precip: 10, cond: '晴時多雲', icon: 'partly-cloudy' },
+
+  // 城東・廣津
+  { id: 'seongsu', group: '城東・廣津', label: '聖水洞・首爾林', ko: '성수동', lat: 37.5445, lng: 127.0560, temp: -1, feels: -4, wind: 12, precip: 10, cond: '晴朗舒適', icon: 'sunny' },
+  { id: 'kondae', group: '城東・廣津', label: '建大入口・紫陽洞', ko: '건대입구', lat: 37.5404, lng: 127.0692, temp: -2, feels: -5, wind: 13, precip: 10, cond: '晴時多雲', icon: 'partly-cloudy' },
+
+  // 麻浦・西大門・龍山・汝矣島
+  { id: 'hongdae', group: '麻浦・龍山・汝矣島', label: '弘大商圈・合井', ko: '홍대입구·합정', lat: 37.5563, lng: 126.9237, temp: -2, feels: -5, wind: 13, precip: 15, cond: '乾冷晴朗', icon: 'partly-cloudy' },
+  { id: 'yeonnam', group: '麻浦・龍山・汝矣島', label: '延南洞・望遠洞', ko: '연남동·망원동', lat: 37.5618, lng: 126.9248, temp: -2, feels: -5, wind: 13, precip: 15, cond: '乾冷晴朗', icon: 'partly-cloudy' },
+  { id: 'sinchon', group: '麻浦・龍山・汝矣島', label: '新村・梨花女子大學', ko: '신촌·이대', lat: 37.5569, lng: 126.9369, temp: -2, feels: -5, wind: 13, precip: 15, cond: '晴時多雲', icon: 'partly-cloudy' },
+  { id: 'hannam', group: '麻浦・龍山・汝矣島', label: '漢南洞・梨泰院', ko: '한남동·이태원', lat: 37.5364, lng: 127.0016, temp: 1, feels: -2, wind: 9, precip: 10, cond: '向陽暖晴', icon: 'sunny' },
+  { id: 'yongsan', group: '麻浦・龍山・汝矣島', label: '龍山・解放村・經理團路', ko: '용산·해방촌', lat: 37.5298, lng: 126.9648, temp: -1, feels: -4, wind: 14, precip: 10, cond: '晴朗微風', icon: 'partly-cloudy' },
+  { id: 'yeouido', group: '麻浦・龍山・汝矣島', label: '汝矣島・The Hyundai Seoul', ko: '여의도 더현대 서울', lat: 37.5259, lng: 126.9284, temp: -3, feels: -7, wind: 19, precip: 20, cond: '河風晴冷', icon: 'wind' },
+
+  // 江南・瑞草・松坡
+  { id: 'gangnam', group: '江南・瑞草・松坡', label: '江南站・新論峴', ko: '강남역', lat: 37.4979, lng: 127.0276, temp: -1, feels: -4, wind: 11, precip: 10, cond: '晴朗乾冷', icon: 'partly-cloudy' },
+  { id: 'sinsa', group: '江南・瑞草・松坡', label: '新沙洞林蔭道・論峴', ko: '신사동 가로수길', lat: 37.5205, lng: 127.0229, temp: -1, feels: -4, wind: 11, precip: 10, cond: '晴朗舒適', icon: 'sunny' },
+  { id: 'apgujeong', group: '江南・瑞草・松坡', label: '狎鷗亭羅德奧・島山公園・清潭', ko: '압구정·도산공원', lat: 37.5262, lng: 127.0385, temp: -1, feels: -4, wind: 12, precip: 10, cond: '晴朗微涼', icon: 'partly-cloudy' },
+  { id: 'coex', group: '江南・瑞草・松坡', label: '三成 COEX 星空圖書館・奉恩寺', ko: '삼성동 코엑스', lat: 37.5116, lng: 127.0591, temp: -2, feels: -5, wind: 13, precip: 10, cond: '晴時多雲', icon: 'partly-cloudy' },
+  { id: 'jamsil', group: '江南・瑞草・松坡', label: '蠶室・樂天世界塔・石村湖', ko: '잠실 롯데월드타워', lat: 37.5125, lng: 127.1025, temp: -6, feels: -11, wind: 21, precip: 30, cond: '偶飄微雪', icon: 'snow' },
+
+  // 機場與近郊
+  { id: 'gimpo', group: '機場與近郊', label: '金浦國際機場 GMP', ko: '김포국제공항', lat: 37.5587, lng: 126.7945, temp: -2, feels: -6, wind: 18, precip: 15, cond: '微風多雲', icon: 'cloudy' },
+  { id: 'incheon', group: '機場與近郊', label: '仁川國際機場 ICN', ko: '인천국제공항', lat: 37.4602, lng: 126.4407, temp: -3, feels: -8, wind: 23, precip: 15, cond: '海風偏冷', icon: 'wind' },
+  { id: 'gangwon-ski', group: '機場與近郊', label: '江原道滑雪場・草莓園', ko: '강원도 스키장', lat: 37.8220, lng: 127.5870, temp: -9, feels: -15, wind: 24, precip: 50, cond: '陣雪低溫', icon: 'snow' }
 ];
+
+export const CUSTOM_DISTRICT_OPTION = {
+  id: 'custom',
+  label: '📍 自定義（直接填寫座標識別位置）'
+};
 
 export const HYUNDAI_CHRISTMAS_INFO = {
   title: '2026 The Hyundai Seoul 聖誕村',
