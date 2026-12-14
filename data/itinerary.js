@@ -1,4 +1,4 @@
-// 韓國首爾 2026-2027 跨年 5 天 4 夜完整行程、餐廳、座標與微氣候資料庫
+// 韓國首爾 2026-2027 跨年 6 天 5 夜（12/30–01/04）完整行程、餐廳、座標與微氣候資料庫
 
 export const HOTEL_BASE = {
   id: 'uh-continental',
@@ -34,7 +34,7 @@ export const HYUNDAI_CHRISTMAS_INFO = {
   subtitle: 'Christmas in New York City（5F Sounds Forest）',
   period: '2026/11/10 (二) – 2026/12/31 (四)',
   hours: '每日 10:30 – 19:30（免費入場；12/18、2027/01/01 未營運）',
-  keyAlert: '12/31 (四) 為 2026 活動最後一天（1/1 休館），剛好排在 Day 3 壓線朝聖！',
+  keyAlert: '12/31 (四) 為 2026 活動最後一天（1/1 休館），剛好排在 Day 2 壓線朝聖！',
   rounds: [
     { label: '第 1 梯', open: '11/05 (四) 11:00 KST', visit: '11/10 – 11/25', status: 'closed' },
     { label: '第 2 梯', open: '11/19 (四) 11:00 KST', visit: '11/27 – 12/09', status: 'closed' },
@@ -84,9 +84,9 @@ export const INITIAL_DAYS = [
   {
     id: 'day1',
     dayNumber: 1,
-    date: '12/29',
-    weekday: '二',
-    fullDate: '2026/12/29 (二)',
+    date: '12/30',
+    weekday: '三',
+    fullDate: '2026/12/30 (三)',
     title: '抵達金浦・光化門聖誕市集點燈夜',
     subtitle: '17:00 抵達金浦機場 → 飯店放行李 → 暖胃晚餐與聖誕村夜遊',
     departNote: '17:00 班機抵金浦機場（GMP）｜晚間悠閒行程',
@@ -174,7 +174,7 @@ export const INITIAL_DAYS = [
         fareType: '起跳距離',
         fareBreakdown: '22:00 前搭車無夜間加成，起跳價 ₩4,800',
         clothingTip: '晚上十點前後氣溫驟降，搭 7 分鐘計程車直接回房泡熱水浴缸最舒服。',
-        activity: '逛完聖誕市集與清溪川冬日燈飾後搭車回飯店，早點休息儲備隔天滑雪體力。'
+        activity: '逛完聖誕市集與清溪川冬日燈飾後搭車回飯店，好好休息迎接明天跨年夜！'
       }
     ],
     meals: [
@@ -207,7 +207,7 @@ export const INITIAL_DAYS = [
             priceRange: '₩28,000–42,000 / 人',
             comfort: '鄰近市廳與飯店，典雅靜謐的傳統韓定食餐廳，桌距寬敞不擁擠。',
             signature: '韓式精緻定食套餐、醬蟹與炭烤料理、多道手工韓式小菜',
-            bookingNote: '營業至 22:00（週二營業），步行回市廳／光化門都順路'
+            bookingNote: '營業至 22:00（週三營業），步行回市廳／光化門都順路'
           }
         ]
       }
@@ -216,199 +216,6 @@ export const INITIAL_DAYS = [
   {
     id: 'day2',
     dayNumber: 2,
-    date: '12/30',
-    weekday: '三',
-    fullDate: '2026/12/30 (三)',
-    title: '滑雪＋冬季採草莓全天一日遊',
-    subtitle: '東大門專車接送 → 江原道滑雪＆甜美草莓園 → 東大門高質感晚餐',
-    departNote: '08:15 從飯店搭計程車赴東大門集合（全日團）',
-    themeColor: 'sage',
-    legs: [
-      {
-        id: 'd2-l1',
-        time: '08:15',
-        title: '前往東大門歷史文化公園站集合',
-        from: {
-          name: 'UH Continental Seoul',
-          ko: 'UH 콘티넨탈 서울센터',
-          district: 'sogong',
-          lat: 37.5653,
-          lng: 126.9793,
-          weather: { temp: -4, feels: -7, cond: '清晨晴冷', wind: 10, precip: 10, icon: 'partly-cloudy' }
-        },
-        to: {
-          name: '東大門歷史文化公園站 11 號出口',
-          ko: '동대문역사문화공원역 11번출구',
-          district: 'dongdaemun',
-          lat: 37.5651,
-          lng: 127.0079,
-          weather: { temp: -4, feels: -8, cond: '多雲寒冷', wind: 13, precip: 15, icon: 'cloudy' }
-        },
-        distanceKm: 3.2,
-        durationMin: 10,
-        fareKrw: 6400,
-        fareType: '日間標準',
-        fareBreakdown: '起跳 ₩4,800 ＋ 里程約 ₩1,600（早班車流順暢）',
-        clothingTip: '內層穿吸濕排汗發熱衣與長襪，集合點等巴士時外面套防風羽絨衣。',
-        activity: '一早輕鬆搭 10 分鐘計程車直達東大門集合點，免提裝備轉地鐵！'
-      },
-      {
-        id: 'd2-l2',
-        time: '08:40',
-        title: '江原道滑雪場＆冬季草莓園一日遊（專車）',
-        from: {
-          name: '東大門接駁集合點',
-          ko: '동대문역사문화공원역',
-          district: 'dongdaemun',
-          lat: 37.5651,
-          lng: 127.0079,
-          weather: { temp: -2, feels: -5, cond: '多雲微風', wind: 13, precip: 15, icon: 'cloudy' }
-        },
-        to: {
-          name: '江原道滑雪場・草莓園',
-          ko: '엘리시안 강촌 스키장',
-          district: 'gangwon-ski',
-          lat: 37.8220,
-          lng: 127.5870,
-          weather: { temp: -9, feels: -15, cond: '陣雪低溫', wind: 24, precip: 50, icon: 'snow' }
-        },
-        distanceKm: 72.0,
-        durationMin: 75,
-        fareKrw: 0,
-        fareType: '一日遊專車',
-        fareBreakdown: '已包含於滑雪採草莓一日遊團費（無額外計程車費）',
-        clothingTip: '山區比首爾市區冷 7°C！必備防水滑雪手套、脖圍、護目鏡與腳底暖暖包，溫室採草莓內較暖建議洋蔥式穿法。',
-        activity: '上午體驗冬季溫室現採鮮甜韓國草莓，接著前往伊利希安江村等滑雪場換裝教學＆盡情滑雪，傍晚搭專車約 18:30 返回東大門解散。'
-      },
-      {
-        id: 'd2-l3',
-        time: '18:50',
-        title: '東大門解散後前往舒適晚餐餐廳',
-        from: {
-          name: '東大門歷史文化公園站',
-          ko: '동대문역사문화공원역',
-          district: 'dongdaemun',
-          lat: 37.5651,
-          lng: 127.0079,
-          weather: { temp: -4, feels: -8, cond: '晚間偏冷', wind: 13, precip: 15, icon: 'cloudy' }
-        },
-        to: {
-          name: '東大門／獎忠洞飯店餐廳區',
-          ko: 'JW메리어트 동대문 / 서울신라호텔',
-          district: 'dongdaemun',
-          lat: 37.5685,
-          lng: 127.0082,
-          weather: { temp: -4, feels: -8, cond: '晚間乾冷', wind: 12, precip: 10, icon: 'clear-night' }
-        },
-        distanceKm: 1.4,
-        durationMin: 6,
-        fareKrw: 4800,
-        fareType: '起跳距離',
-        fareBreakdown: '短程起跳價 ₩4,800（若選 JW Marriott 東大門亦可步行 8 分鐘）',
-        clothingTip: '滑雪後流汗吹風容易著涼，解散後直接搭短程計程車進餐廳吹暖氣大吃一頓。',
-        activity: '滑完一整天雪腿最痠，直接在東大門鄰近飯店等級餐廳舒服坐沙發吃大餐犒賞自己！'
-      },
-      {
-        id: 'd2-l4',
-        time: '21:15',
-        title: '飽餐後返回飯店泡湯舒緩',
-        from: {
-          name: '東大門／獎忠洞餐廳區',
-          ko: '동대문 / 장충동',
-          district: 'dongdaemun',
-          lat: 37.5685,
-          lng: 127.0082,
-          weather: { temp: -5, feels: -9, cond: '晴朗寒冷', wind: 12, precip: 10, icon: 'clear-night' }
-        },
-        to: {
-          name: 'UH Continental Seoul',
-          ko: 'UH 콘티넨탈 서울센터',
-          district: 'sogong',
-          lat: 37.5653,
-          lng: 126.9793,
-          weather: { temp: -4, feels: -8, cond: '晴朗寒冷', wind: 11, precip: 10, icon: 'clear-night' }
-        },
-        distanceKm: 3.3,
-        durationMin: 11,
-        fareKrw: 6600,
-        fareType: '日間標準',
-        fareBreakdown: '起跳 ₩4,800 ＋ 里程約 ₩1,800（22:00 前無夜間加成）',
-        clothingTip: '回飯店後記得泡熱水澡＋貼休足時間，明天才能美美逛現代百貨跨年！',
-        activity: '11 分鐘輕鬆回到小公洞 UH Continental Seoul，享用剛採的鮮甜草莓當宵夜。'
-      }
-    ],
-    meals: [
-      {
-        id: 'd2-lunch',
-        slotLabel: '午後餐（滑雪行程中用餐）',
-        time: '14:00',
-        area: '滑雪場／春川沿線',
-        note: '滑雪與草莓團行程中段用餐時間，可視所訂一日遊是否含餐彈性選擇。',
-        bookingStatus: '視團方安排',
-        selectedId: 'd2-lun-a',
-        options: [
-          {
-            id: 'd2-lun-a',
-            name: '春川招牌炭火鐵板雞排',
-            koName: '춘천 닭갈비 전문점',
-            cuisine: '韓食',
-            rating: '4.4★',
-            priceRange: '₩16,000–22,000 / 人',
-            comfort: '寬敞大桌熱呼呼鐵板現炒，滑雪中段補充滿滿熱量與蛋白質。',
-            signature: '鐵板辣炒春川雞排、起司炒飯、蕎麥冷麵',
-            bookingNote: '多數江村滑雪草莓團會停靠在地大型名店，座位寬敞'
-          },
-          {
-            id: 'd2-lun-b',
-            name: 'Elysian Resort 景觀室內餐廳',
-            koName: '엘리시안 강촌 스키하우스 레스토랑',
-            cuisine: '西餐',
-            rating: '4.2★',
-            priceRange: '₩15,000–25,000 / 人',
-            comfort: '大片雪道落地窗與溫暖室內沙發座，滑累可直接脫雪鞋坐著休息。',
-            signature: '奶油燉飯、炸豬排咖哩、熱牛肉湯與熱可可',
-            bookingNote: '直接位於雪場 Ski House 內，免額外移動'
-          }
-        ]
-      },
-      {
-        id: 'd2-dinner',
-        slotLabel: '晚餐（東大門解散後慶功宴）',
-        time: '19:15',
-        area: '東大門・獎忠洞周邊',
-        note: '滑完雪最需要坐得極舒適！精選東大門旁西餐牛排館與中式頂級粵菜 2 選 1。',
-        bookingStatus: '建議提前訂位',
-        selectedId: 'd2-din-a',
-        options: [
-          {
-            id: 'd2-din-a',
-            name: 'BLT Steak（JW Marriott 東大門）',
-            koName: 'BLT 스테이크 JW메리어트 동대문',
-            cuisine: '西餐',
-            rating: '4.3★',
-            priceRange: '₩90,000–135,000 / 人',
-            comfort: '興仁之門窗景＋五星飯店寬敞皮椅卡座，服務體貼，滑完雪吃乾式熟成牛排超療癒。',
-            signature: 'USDA Prime 乾式熟成牛排、招牌巨無霸 Popover 約克夏布丁麵包',
-            bookingNote: 'JW Marriott 2F，距東大門站出口 2 分鐘，建議 CatchTable / 官網訂位'
-          },
-          {
-            id: 'd2-din-b',
-            name: '八仙 Palsun（首爾新羅酒店）',
-            koName: '팔선 서울신라호텔',
-            cuisine: '中式',
-            rating: '4.4★',
-            priceRange: '₩110,000–160,000 / 人',
-            comfort: '首爾傳奇頂級粵菜餐廳，環境極度靜謐雅緻，滑完雪喝口熱燉湯瞬間回血。',
-            signature: '廣式老火煲湯、北京烤鴨、鮑魚海參與精緻點心',
-            bookingNote: '距東大門車程約 5 分鐘，強烈建議提前訂位'
-          }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'day3',
-    dayNumber: 3,
     date: '12/31',
     weekday: '四',
     fullDate: '2026/12/31 (四) 跨年夜',
@@ -419,7 +226,7 @@ export const INITIAL_DAYS = [
     showHyundaiCard: true,
     legs: [
       {
-        id: 'd3-l1',
+        id: 'd2-l1',
         time: '11:30',
         title: '前往汝矣島 The Hyundai Seoul 聖誕村',
         from: {
@@ -447,7 +254,7 @@ export const INITIAL_DAYS = [
         activity: '朝聖 2026 最後一天的 5F「Christmas in New York City」聖誕村（沒搶到線上票請 11:25 前抵 6F 服務台抽號），悠哉逛 B2 潮牌與 5F 空中花園！'
       },
       {
-        id: 'd3-l2',
+        id: 'd2-l2',
         time: '18:15',
         title: '從汝矣島出發前往蠶室樂天世界塔',
         from: {
@@ -475,7 +282,7 @@ export const INITIAL_DAYS = [
         activity: '18:15 提早出發避開最塞車時段，抵達後先在館內悠閒吃晚餐、喝熱咖啡等待 23:00 步出廣場迎接 2027 跨年燈光煙火倒數！'
       },
       {
-        id: 'd3-l3',
+        id: 'd2-l3',
         time: '00:40',
         title: '2027 跨年倒數後深夜返飯店',
         from: {
@@ -505,16 +312,16 @@ export const INITIAL_DAYS = [
     ],
     meals: [
       {
-        id: 'd3-lunch',
+        id: 'd2-lunch',
         slotLabel: '午後餐（現代百貨 6F 質感義式）',
         time: '14:00',
         area: '汝矣島 The Hyundai Seoul 6F',
         note: '逛完聖誕村直接搭手扶梯上一層到 6F 用餐，溫暖室內不用出門吹冷風。',
         bookingStatus: '建議提前訂位',
-        selectedId: 'd3-lun-a',
+        selectedId: 'd2-lun-a',
         options: [
           {
-            id: 'd3-lun-a',
+            id: 'd2-lun-a',
             name: 'Ristorante Eo（現代百貨 6F）',
             koName: '리스토란테 에오 더현대서울',
             cuisine: '西餐',
@@ -525,7 +332,7 @@ export const INITIAL_DAYS = [
             bookingNote: '午餐營業至 15:00（14:00 剛好趕上，建議 13:45 入座並先訂位）'
           },
           {
-            id: 'd3-lun-b',
+            id: 'd2-lun-b',
             name: 'EATALY（現代百貨 6F）',
             koName: '이탈리 더현대서울',
             cuisine: '西餐',
@@ -538,16 +345,16 @@ export const INITIAL_DAYS = [
         ]
       },
       {
-        id: 'd3-dinner',
+        id: 'd2-dinner',
         slotLabel: '晚餐（跨年夜館內暖胃中菜）',
         time: '19:15',
         area: '蠶室 樂天世界塔館內',
         note: '跨年夜先在樂天世界塔館內吃頓熱騰騰中餐，養足精神再去石村湖迎新年！',
         bookingStatus: '跨年夜必先訂位',
-        selectedId: 'd3-din-a',
+        selectedId: 'd2-din-a',
         options: [
           {
-            id: 'd3-din-a',
+            id: 'd2-din-a',
             name: 'JS Garden Signature（Avenuel 6F）',
             koName: 'JS가든 시그니처 롯데월드몰',
             cuisine: '中式',
@@ -558,13 +365,13 @@ export const INITIAL_DAYS = [
             bookingNote: '跨年夜熱門餐廳，務必提前透過 CatchTable 預約'
           },
           {
-            id: 'd3-din-b',
+            id: 'd2-din-b',
             name: 'Dim Dim Sum 樂天世界購物城',
             koName: '딤딤섬 롯데월드몰',
             cuisine: '中式',
             rating: '4.3★',
             priceRange: '₩25,000–38,000 / 人',
-            comfort: '明亮整潔的香港人氣點心名店，雙人／多人套餐份量剛好、出餐流暢無壓力。',
+            comfort: '明亮整潔的香港人氣點心名店，多人套餐份量剛好、出餐流暢無壓力。',
             signature: '晶瑩鮮蝦餃、蟹子燒賣皇、脆皮鮮蝦腸粉、茄子鑲肉',
             bookingNote: '位於購物城 5F，可現場透過 CatchTable 線上取號'
           }
@@ -573,8 +380,8 @@ export const INITIAL_DAYS = [
     ]
   },
   {
-    id: 'day4',
-    dayNumber: 4,
+    id: 'day3',
+    dayNumber: 3,
     date: '01/01',
     weekday: '五',
     fullDate: '2027/01/01 (五) 元旦',
@@ -584,7 +391,7 @@ export const INITIAL_DAYS = [
     themeColor: 'sage',
     legs: [
       {
-        id: 'd4-l1',
+        id: 'd3-l1',
         time: '11:30',
         title: '出發前往安國・北村韓屋與三清洞',
         from: {
@@ -612,7 +419,7 @@ export const INITIAL_DAYS = [
         activity: '2027 第一天睡飽 11:30 再出門！漫步冬日清靜的三清洞藝廊小巷與北村韓屋，拍完新年第一組美照後愜意吃 14:00 午後餐。'
       },
       {
-        id: 'd4-l2',
+        id: 'd3-l2',
         time: '17:00',
         title: '韓屋咖啡後前往聖水洞選物街',
         from: {
@@ -640,7 +447,7 @@ export const INITIAL_DAYS = [
         activity: '逛聖水洞 Tamburins、Dior 概念店、Olive Young N 旗艦店與獨立生活選物，不趕行程慢慢看。'
       },
       {
-        id: 'd4-l3',
+        id: 'd3-l3',
         time: '21:15',
         title: '聖水洞晚餐後返回飯店',
         from: {
@@ -665,21 +472,21 @@ export const INITIAL_DAYS = [
         fareType: '日間標準',
         fareBreakdown: '起跳 ₩4,800 ＋ 里程約 ₩7,800（22:00 前搭車免加成）',
         clothingTip: '元旦夜晚街頭安靜清冷，叫車直接在餐廳門口上車最暖和。',
-        activity: '帶著聖水洞戰利品回 UH Continental Seoul 舒舒服服休息。'
+        activity: '帶著聖水洞戰利品回 UH Continental Seoul 舒舒服服休息，儲備隔天滑雪體力！'
       }
     ],
     meals: [
       {
-        id: 'd4-lunch',
+        id: 'd3-lunch',
         slotLabel: '午後餐（北村・安國精緻中菜）',
         time: '14:00',
         area: '安國・北村／鐘路周邊',
         note: '元旦午後喝壺熱茶配精緻港點或新派中餐，餐後再散步找間韓屋咖啡館。',
         bookingStatus: '建議確認元旦營業',
-        selectedId: 'd4-lun-a',
+        selectedId: 'd3-lun-a',
         options: [
           {
-            id: 'd4-lun-a',
+            id: 'd3-lun-a',
             name: '夢中軒 安國店',
             koName: '몽중헌 안국점',
             cuisine: '中式',
@@ -690,7 +497,7 @@ export const INITIAL_DAYS = [
             bookingNote: '地址：北村路 31-22，元旦建議提前確認午間最後點餐時間（約 14:30）'
           },
           {
-            id: 'd4-lun-b',
+            id: 'd3-lun-b',
             name: 'Mutan 光化門／鐘路店',
             koName: '무탄 광화문점',
             cuisine: '中式',
@@ -703,16 +510,16 @@ export const INITIAL_DAYS = [
         ]
       },
       {
-        id: 'd4-dinner',
+        id: 'd3-dinner',
         slotLabel: '晚餐（聖水洞專人代烤韓食）',
         time: '19:15',
         area: '聖水洞周邊',
         note: '兩家皆為專人全程桌邊代烤、排煙佳且座位舒適的高分名店，聊天吃肉最放鬆。',
         bookingStatus: '建議提前訂位',
-        selectedId: 'd4-din-a',
+        selectedId: 'd3-din-a',
         options: [
           {
-            id: 'd4-din-a',
+            id: 'd3-din-a',
             name: 'Marblejeong 聖水',
             koName: '마블정 성수',
             cuisine: '韓食',
@@ -720,10 +527,10 @@ export const INITIAL_DAYS = [
             priceRange: '₩48,000–75,000 / 人',
             comfort: '纛島／聖水人氣質感烤肉，專人全程桌邊代烤韓牛與熟成豬，排煙優秀衣服不留味。',
             signature: '1++ 韓牛沙朗、熟成五花肉、韓式大醬湯泡飯',
-            bookingNote: '座位舒適度高，適合多人悠閒聚餐'
+            bookingNote: '座位舒適度高，適合悠閒聚餐'
           },
           {
-            id: 'd4-din-b',
+            id: 'd3-din-b',
             name: 'Ggupdang 聖水店',
             koName: '꿉당 성수점',
             cuisine: '韓食',
@@ -738,14 +545,207 @@ export const INITIAL_DAYS = [
     ]
   },
   {
-    id: 'day5',
-    dayNumber: 5,
+    id: 'day4',
+    dayNumber: 4,
     date: '01/02',
     weekday: '六',
     fullDate: '2027/01/02 (六)',
-    title: '漢南洞優雅午後・小公洞壓軸告別晚宴',
-    subtitle: '11:30 悠閒出發 → 漢南洞逛街與義式午餐 → 飯店周邊採買＆韓牛壓軸',
-    departNote: '11:30 從 UH Continental Seoul 出發｜輕鬆收尾返飯店',
+    title: '滑雪＋冬季採草莓全天一日遊',
+    subtitle: '東大門專車接送 → 江原道滑雪＆甜美草莓園 → 東大門高質感晚餐',
+    departNote: '08:15 從飯店搭計程車赴東大門集合（全日團）',
+    themeColor: 'sage',
+    legs: [
+      {
+        id: 'd4-l1',
+        time: '08:15',
+        title: '前往東大門歷史文化公園站集合',
+        from: {
+          name: 'UH Continental Seoul',
+          ko: 'UH 콘티넨탈 서울센터',
+          district: 'sogong',
+          lat: 37.5653,
+          lng: 126.9793,
+          weather: { temp: -4, feels: -7, cond: '清晨晴冷', wind: 10, precip: 10, icon: 'partly-cloudy' }
+        },
+        to: {
+          name: '東大門歷史文化公園站 11 號出口',
+          ko: '동대문역사문화공원역 11번출구',
+          district: 'dongdaemun',
+          lat: 37.5651,
+          lng: 127.0079,
+          weather: { temp: -4, feels: -8, cond: '多雲寒冷', wind: 13, precip: 15, icon: 'cloudy' }
+        },
+        distanceKm: 3.2,
+        durationMin: 10,
+        fareKrw: 6400,
+        fareType: '日間標準',
+        fareBreakdown: '起跳 ₩4,800 ＋ 里程約 ₩1,600（週六早班車流順暢）',
+        clothingTip: '內層穿吸濕排汗發熱衣與長襪，集合點等巴士時外面套防風羽絨衣。',
+        activity: '一早輕鬆搭 10 分鐘計程車直達東大門集合點，免提裝備轉地鐵！'
+      },
+      {
+        id: 'd4-l2',
+        time: '08:40',
+        title: '江原道滑雪場＆冬季草莓園一日遊（專車）',
+        from: {
+          name: '東大門接駁集合點',
+          ko: '동대문역사문화공원역',
+          district: 'dongdaemun',
+          lat: 37.5651,
+          lng: 127.0079,
+          weather: { temp: -2, feels: -5, cond: '多雲微風', wind: 13, precip: 15, icon: 'cloudy' }
+        },
+        to: {
+          name: '江原道滑雪場・草莓園',
+          ko: '엘리시안 강촌 스키장',
+          district: 'gangwon-ski',
+          lat: 37.8220,
+          lng: 127.5870,
+          weather: { temp: -9, feels: -15, cond: '陣雪低溫', wind: 24, precip: 50, icon: 'snow' }
+        },
+        distanceKm: 72.0,
+        durationMin: 75,
+        fareKrw: 0,
+        fareType: '一日遊專車',
+        fareBreakdown: '已包含於滑雪採草莓一日遊團費（無額外計程車費）',
+        clothingTip: '山區比首爾市區冷 7°C！必備防水滑雪手套、脖圍、護目鏡與腳底暖暖包，溫室採草莓內較暖建議洋蔥式穿法。',
+        activity: '上午體驗冬季溫室現採鮮甜韓國草莓，接著前往伊利希安江村等滑雪場換裝教學＆盡情滑雪，傍晚搭專車約 18:30 返回東大門解散。'
+      },
+      {
+        id: 'd4-l3',
+        time: '18:50',
+        title: '東大門解散後前往舒適晚餐餐廳',
+        from: {
+          name: '東大門歷史文化公園站',
+          ko: '동대문역사문화공원역',
+          district: 'dongdaemun',
+          lat: 37.5651,
+          lng: 127.0079,
+          weather: { temp: -4, feels: -8, cond: '晚間偏冷', wind: 13, precip: 15, icon: 'cloudy' }
+        },
+        to: {
+          name: '東大門／獎忠洞飯店餐廳區',
+          ko: 'JW메리어트 동대문 / 서울신라호텔',
+          district: 'dongdaemun',
+          lat: 37.5685,
+          lng: 127.0082,
+          weather: { temp: -4, feels: -8, cond: '晚間乾冷', wind: 12, precip: 10, icon: 'clear-night' }
+        },
+        distanceKm: 1.4,
+        durationMin: 6,
+        fareKrw: 4800,
+        fareType: '起跳距離',
+        fareBreakdown: '短程起跳價 ₩4,800（若選 JW Marriott 東大門亦可步行 8 分鐘）',
+        clothingTip: '滑雪後流汗吹風容易著涼，解散後直接搭短程計程車進餐廳吹暖氣大吃一頓。',
+        activity: '滑完一整天雪腿最痠，直接在東大門鄰近飯店等級餐廳舒服坐沙發吃大餐犒賞自己！'
+      },
+      {
+        id: 'd4-l4',
+        time: '21:15',
+        title: '飽餐後返回飯店泡湯舒緩',
+        from: {
+          name: '東大門／獎忠洞餐廳區',
+          ko: '동대문 / 장충동',
+          district: 'dongdaemun',
+          lat: 37.5685,
+          lng: 127.0082,
+          weather: { temp: -5, feels: -9, cond: '晴朗寒冷', wind: 12, precip: 10, icon: 'clear-night' }
+        },
+        to: {
+          name: 'UH Continental Seoul',
+          ko: 'UH 콘티넨탈 서울센터',
+          district: 'sogong',
+          lat: 37.5653,
+          lng: 126.9793,
+          weather: { temp: -4, feels: -8, cond: '晴朗寒冷', wind: 11, precip: 10, icon: 'clear-night' }
+        },
+        distanceKm: 3.3,
+        durationMin: 11,
+        fareKrw: 6600,
+        fareType: '日間標準',
+        fareBreakdown: '起跳 ₩4,800 ＋ 里程約 ₩1,800（22:00 前無夜間加成）',
+        clothingTip: '回飯店後記得泡熱水澡＋貼休足時間，明天 11:30 再優雅逛漢南洞！',
+        activity: '11 分鐘輕鬆回到小公洞 UH Continental Seoul，享用剛採的鮮甜草莓當宵夜。'
+      }
+    ],
+    meals: [
+      {
+        id: 'd4-lunch',
+        slotLabel: '午後餐（滑雪行程中用餐）',
+        time: '14:00',
+        area: '滑雪場／春川沿線',
+        note: '滑雪與草莓團行程中段用餐時間，可視所訂一日遊是否含餐彈性選擇。',
+        bookingStatus: '視團方安排',
+        selectedId: 'd4-lun-a',
+        options: [
+          {
+            id: 'd4-lun-a',
+            name: '春川招牌炭火鐵板雞排',
+            koName: '춘천 닭갈비 전문점',
+            cuisine: '韓食',
+            rating: '4.4★',
+            priceRange: '₩16,000–22,000 / 人',
+            comfort: '寬敞大桌熱呼呼鐵板現炒，滑雪中段補充滿滿熱量與蛋白質。',
+            signature: '鐵板辣炒春川雞排、起司炒飯、蕎麥冷麵',
+            bookingNote: '多數江村滑雪草莓團會停靠在地大型名店，座位寬敞'
+          },
+          {
+            id: 'd4-lun-b',
+            name: 'Elysian Resort 景觀室內餐廳',
+            koName: '엘리시안 강촌 스키하우스 레스토랑',
+            cuisine: '西餐',
+            rating: '4.2★',
+            priceRange: '₩15,000–25,000 / 人',
+            comfort: '大片雪道落地窗與溫暖室內沙發座，滑累可直接脫雪鞋坐著休息。',
+            signature: '奶油燉飯、炸豬排咖哩、熱牛肉湯與熱可可',
+            bookingNote: '直接位於雪場 Ski House 內，免額外移動'
+          }
+        ]
+      },
+      {
+        id: 'd4-dinner',
+        slotLabel: '晚餐（東大門解散後慶功宴）',
+        time: '19:15',
+        area: '東大門・獎忠洞周邊',
+        note: '滑完雪最需要坐得極舒適！精選東大門旁西餐牛排館與中式頂級粵菜 2 選 1。',
+        bookingStatus: '建議提前訂位',
+        selectedId: 'd4-din-a',
+        options: [
+          {
+            id: 'd4-din-a',
+            name: 'BLT Steak（JW Marriott 東大門）',
+            koName: 'BLT 스테이크 JW메리어트 동대문',
+            cuisine: '西餐',
+            rating: '4.3★',
+            priceRange: '₩90,000–135,000 / 人',
+            comfort: '興仁之門窗景＋五星飯店寬敞皮椅卡座，服務體貼，滑完雪吃乾式熟成牛排超療癒。',
+            signature: 'USDA Prime 乾式熟成牛排、招牌巨無霸 Popover 約克夏布丁麵包',
+            bookingNote: 'JW Marriott 2F，距東大門站出口 2 分鐘，建議 CatchTable / 官網訂位'
+          },
+          {
+            id: 'd4-din-b',
+            name: '八仙 Palsun（首爾新羅酒店）',
+            koName: '팔선 서울신라호텔',
+            cuisine: '中式',
+            rating: '4.4★',
+            priceRange: '₩110,000–160,000 / 人',
+            comfort: '首爾傳奇頂級粵菜餐廳，環境極度靜謐雅緻，滑完雪喝口熱燉湯瞬間回血。',
+            signature: '廣式老火煲湯、北京烤鴨、鮑魚海參與精緻點心',
+            bookingNote: '距東大門車程約 5 分鐘，強烈建議提前訂位'
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'day5',
+    dayNumber: 5,
+    date: '01/03',
+    weekday: '日',
+    fullDate: '2027/01/03 (日)',
+    title: '漢南洞優雅午後・小公洞頂級韓牛晚宴',
+    subtitle: '11:30 悠閒出發 → 漢南洞逛街與義式午餐 → 明洞採買＆韓牛大餐',
+    departNote: '11:30 從 UH Continental Seoul 出發｜週末慢逛',
     themeColor: 'sky',
     legs: [
       {
@@ -774,12 +774,12 @@ export const INITIAL_DAYS = [
         fareType: '日間標準',
         fareBreakdown: '起跳 ₩4,800 ＋ 經南山 1 號隧道里程約 ₩3,600',
         clothingTip: '漢南洞位於南山南坡向陽面，中午陽光灑下比北岸溫暖約 2°C，非常適合散步！',
-        activity: '悠閒逛 Nonfiction 香氛、Rockfish、設計師選物店與質感街角咖啡館，享受最後一個首爾陽光午後。'
+        activity: '悠閒逛 Nonfiction 香氛、Rockfish、設計師選物店與質感街角咖啡館，享受舒服的冬日陽光午後。'
       },
       {
         id: 'd5-l2',
         time: '18:00',
-        title: '返回小公洞／明洞採買最後伴手禮',
+        title: '返回小公洞／明洞採買伴手禮',
         from: {
           name: '漢南洞',
           ko: '한남동',
@@ -801,13 +801,13 @@ export const INITIAL_DAYS = [
         fareKrw: 8600,
         fareType: '日間標準',
         fareBreakdown: '起跳 ₩4,800 ＋ 里程約 ₩3,800',
-        clothingTip: '買完伴手禮可直接順路先放回 UH Continental Seoul 房間，兩手空空去吃告別晚餐！',
-        activity: '於樂天百貨本館或新世界百貨補齊伴手禮與免稅小物，拍完新世界外牆燈光秀再去吃 19:15 告別大餐。'
+        clothingTip: '買完伴手禮可直接順路先放回 UH Continental Seoul 房間，兩手空空去吃大餐！',
+        activity: '於樂天百貨本館或新世界百貨補齊伴手禮與免稅小物，欣賞新世界外牆燈光秀再去吃 19:15 韓牛晚宴。'
       },
       {
         id: 'd5-l3',
         time: '21:00',
-        title: '壓軸晚宴後返回 UH Continental Seoul',
+        title: '晚宴後返回 UH Continental Seoul',
         from: {
           name: '明洞／乙支路餐廳區',
           ko: '명동·을지로입구',
@@ -829,17 +829,17 @@ export const INITIAL_DAYS = [
         fareKrw: 4800,
         fareType: '起跳／可步行',
         fareBreakdown: '起跳價 ₩4,800（距飯店僅約 6 分鐘步程，吃飽散步也很舒服！）',
-        clothingTip: '旅程最後一晚回飯店悠閒收行李、寫下網頁裡的跨年旅遊感想！（回程赴金浦機場計程車預估 ~₩26,500）',
-        activity: '回到溫馨的 UH Continental Seoul 整理戰利品，圓滿完成 2026→2027 首爾跨年之旅！'
+        clothingTip: '最後一晚在飯店打包戰利品、邊敷面膜邊聊天，明天悠閒收尾回台。',
+        activity: '回到溫馨的 UH Continental Seoul 整理行李箱，享受在首爾的最後一夜！'
       }
     ],
     meals: [
       {
         id: 'd5-lunch',
-        slotLabel: '午後餐（漢南洞質感西餐・週六全日營業）',
+        slotLabel: '午後餐（漢南洞質感西餐・週日全日營業）',
         time: '14:00',
         area: '漢南洞周邊',
-        note: '兩家皆為週六下午 2 點不中休的舒適歐風名店，逛完漢南洞直接坐下享美食。',
+        note: '兩家皆為週日下午 2 點不中休的舒適歐風名店，逛完漢南洞直接坐下享美食。',
         bookingStatus: '建議提前訂位',
         selectedId: 'd5-lun-a',
         options: [
@@ -850,7 +850,7 @@ export const INITIAL_DAYS = [
             cuisine: '西餐',
             rating: '4.9★',
             priceRange: '₩35,000–55,000 / 人',
-            comfort: '漢南洞超高口碑義式餐酒館，週六 11:00–24:00 全天營業不午休，氛圍溫暖優雅。',
+            comfort: '漢南洞超高口碑義式餐酒館，週日 11:00–24:00 全天營業不午休，氛圍溫暖優雅。',
             signature: '白松露手工麵、油封鴨腿燉飯、布拉塔起司溫沙拉',
             bookingNote: '地址：漢南洞 31-12，CatchTable 熱門訂位名店'
           },
@@ -869,10 +869,10 @@ export const INITIAL_DAYS = [
       },
       {
         id: 'd5-dinner',
-        slotLabel: '晚餐（小公洞／明洞壓軸告別韓食）',
+        slotLabel: '晚餐（小公洞／明洞頂級韓牛晚宴）',
         time: '19:15',
         area: '明洞・乙支路（距飯店極近）',
-        note: '距離 UH Continental Seoul 僅數分鐘，用頂級韓牛或典雅韓定食為旅程完美收尾！',
+        note: '距離 UH Continental Seoul 僅數分鐘，用頂級韓牛或典雅韓定食犒賞整趟旅程！',
         bookingStatus: '建議提前訂位',
         selectedId: 'd5-din-a',
         options: [
@@ -894,9 +894,174 @@ export const INITIAL_DAYS = [
             cuisine: '韓食',
             rating: '4.9★',
             priceRange: '₩40,000–65,000 / 人',
-            comfort: '明洞超高評價典雅韓定食餐廳，空間安靜柔和、擺盤如藝術品，適合最後一晚慢聊。',
+            comfort: '明洞超高評價典雅韓定食餐廳，空間安靜柔和、擺盤如藝術品，適合慢聊回味。',
             signature: '宮廷風韓定食套餐、炭烤韓牛餅、季節湯品與韓式茶點',
             bookingNote: '每日 11:00–22:00 營業，距飯店搭車 5 分鐘'
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'day6',
+    dayNumber: 6,
+    date: '01/04',
+    weekday: '一',
+    fullDate: '2027/01/04 (一) 回程日',
+    title: '益善洞韓屋慢步・小公洞高空收尾午餐＆返台',
+    subtitle: '11:30 寄放行李悠閒散步 → 14:00 精緻收尾餐 → 回飯店取行李赴金浦機場',
+    departNote: '11:30 從 UH Continental Seoul 出發｜依回程班機可自由調整時間',
+    themeColor: 'sky',
+    legs: [
+      {
+        id: 'd6-l1',
+        time: '11:30',
+        title: '退房寄放行李 → 前往益善洞韓屋咖啡街',
+        from: {
+          name: 'UH Continental Seoul',
+          ko: 'UH 콘티넨탈 서울센터',
+          district: 'sogong',
+          lat: 37.5653,
+          lng: 126.9793,
+          weather: { temp: -2, feels: -5, cond: '晴時多雲', wind: 10, precip: 10, icon: 'partly-cloudy' }
+        },
+        to: {
+          name: '益善洞韓屋咖啡街',
+          ko: '익선동 한옥거리',
+          district: 'ikseon',
+          lat: 37.5744,
+          lng: 126.9896,
+          weather: { temp: -1, feels: -3, cond: '巷弄避風', wind: 8, precip: 10, icon: 'sunny' }
+        },
+        distanceKm: 2.2,
+        durationMin: 10,
+        fareKrw: 5200,
+        fareType: '日間標準',
+        fareBreakdown: '起跳 ₩4,800 ＋ 短程里程約 ₩400',
+        clothingTip: '回程日建議穿最輕鬆保暖的登機穿搭；益善洞巷弄避風、適合坐著喝最後一杯首爾拿鐵。',
+        activity: '早上退房後把大行李寄放於 UH Continental Seoul，輕裝去益善洞韓屋巷弄喝咖啡、買最後小點心！'
+      },
+      {
+        id: 'd6-l2',
+        time: '13:45',
+        title: '返回小公洞／光化門周邊享用收尾午餐',
+        from: {
+          name: '益善洞韓屋街',
+          ko: '익선동',
+          district: 'ikseon',
+          lat: 37.5744,
+          lng: 126.9896,
+          weather: { temp: 0, feels: -2, cond: '晴朗舒適', wind: 8, precip: 10, icon: 'sunny' }
+        },
+        to: {
+          name: '小公洞・UH Continental Seoul 周邊',
+          ko: '소공동 롯데호텔·광화문',
+          district: 'sogong',
+          lat: 37.5653,
+          lng: 126.9793,
+          weather: { temp: -1, feels: -4, cond: '冬日晴朗', wind: 10, precip: 10, icon: 'sunny' }
+        },
+        distanceKm: 2.1,
+        durationMin: 9,
+        fareKrw: 5000,
+        fareType: '日間標準',
+        fareBreakdown: '起跳 ₩4,800 ＋ 微量里程約 ₩200',
+        clothingTip: '吃完午餐直接走回飯店領行李，完全不用提重物奔波！',
+        activity: '14:00 就在飯店正對面或光化門周邊吃頓優雅收尾餐，餐後從容回 UH Continental Seoul 領取寄放行李。'
+      },
+      {
+        id: 'd6-l3',
+        time: '16:30',
+        title: 'UH Continental Seoul 領行李 → 前往金浦機場返台',
+        from: {
+          name: 'UH Continental Seoul',
+          ko: 'UH 콘티넨탈 서울센터',
+          district: 'sogong',
+          lat: 37.5653,
+          lng: 126.9793,
+          weather: { temp: -2, feels: -5, cond: '晴轉微涼', wind: 11, precip: 10, icon: 'partly-cloudy' }
+        },
+        to: {
+          name: '金浦國際機場 GMP（返程搭機）',
+          ko: '김포국제공항 국제선',
+          district: 'gimpo',
+          lat: 37.5587,
+          lng: 126.7945,
+          weather: { temp: -3, feels: -7, cond: '傍晚有風', wind: 17, precip: 15, icon: 'cloudy' }
+        },
+        distanceKm: 19.5,
+        durationMin: 40,
+        fareKrw: 26500,
+        fareType: '日間標準',
+        fareBreakdown: '起跳 ₩4,800 ＋ 里程約 ₩21,700（若戰利品多建議叫大型計程車 Venti）',
+        clothingTip: '週一傍晚往金浦方向車流漸多，建議抓起飛前 2.5～3 小時從飯店出發最安心！',
+        activity: '從 UH Continental Seoul 直達金浦機場國際線航廈辦理退稅與登機，滿載美好回憶平安返台！'
+      }
+    ],
+    meals: [
+      {
+        id: 'd6-lunch',
+        slotLabel: '午後餐（小公洞／光化門優雅收尾餐）',
+        time: '14:00',
+        area: '小公洞・光化門（緊鄰飯店）',
+        note: '週一皆有營業！吃飽走路即可回 UH Continental Seoul 取行李，輕鬆無壓力。',
+        bookingStatus: '建議提前訂位',
+        selectedId: 'd6-lun-a',
+        options: [
+          {
+            id: 'd6-lun-a',
+            name: '桃林 Toh Lim（樂天酒店首爾 37F）',
+            koName: '도림 롯데호텔서울',
+            cuisine: '中式',
+            rating: '4.5★',
+            priceRange: '₩75,000–120,000 / 人',
+            comfort: '就在 UH Continental Seoul 正對面！37 樓俯瞰南山與首爾市景的高級中菜廳，座位寬敞尊榮。',
+            signature: '佛跳牆、北京烤鴨、高空午間粵式套餐與手工點心',
+            bookingNote: '週一午間 11:30–14:30（建議 13:15–13:30 入座），取行李最方便'
+          },
+          {
+            id: 'd6-lun-b',
+            name: 'D-Lifestyle Kitchen 光化門',
+            koName: '디라이프스타일키친 광화문점',
+            cuisine: '西餐',
+            rating: '4.5★',
+            priceRange: '₩28,000–45,000 / 人',
+            comfort: '光化門 SFC 寬敞設計感西餐空間，沙發卡座坐起來超舒服，週一全日供餐不中休！',
+            signature: '松露奶油義大利麵、熟成牛排早午餐、義式燉飯與甜點',
+            bookingNote: '週一 10:30–22:00 全日營業，時間彈性不怕趕午休'
+          }
+        ]
+      },
+      {
+        id: 'd6-dinner',
+        slotLabel: '晚餐（晚班機限定／離境前輕食參考）',
+        time: '19:15',
+        area: '小公洞／金浦機場周邊',
+        note: '若為晚班機才起飛，可留市區吃完 19:15 晚餐再去機場；若已登機可自由調整或忽略。',
+        bookingStatus: '依班機彈性',
+        selectedId: 'd6-din-a',
+        options: [
+          {
+            id: 'd6-din-a',
+            name: 'Gwanghwamun Napoli 光化門拿坡里',
+            koName: '광화문나폴리',
+            cuisine: '西餐',
+            rating: '4.5★',
+            priceRange: '₩25,000–38,000 / 人',
+            comfort: '沉靜優雅的義式餐廳，靠窗座位氣氛極佳，週一全天營業至 22:00。',
+            signature: '拿坡里窯烤瑪格麗特披薩、松露培根菇燉飯、番茄義大利麵',
+            bookingNote: '距離飯店車程 5 分鐘，吃完再出發搭機剛剛好'
+          },
+          {
+            id: 'd6-din-b',
+            name: 'Hangaram 韓定食（市廳／小公洞）',
+            koName: '한가람',
+            cuisine: '韓食',
+            rating: '4.5★',
+            priceRange: '₩28,000–42,000 / 人',
+            comfort: '離飯店步行可達的典雅韓定食，上菜穩健、座位安靜舒適，回台前再吃一次道地韓食。',
+            signature: '韓式精緻定食、炭烤牛肉、手工小菜與大醬湯',
+            bookingNote: '週一晚間 17:00–22:00 營業'
           }
         ]
       }
@@ -930,18 +1095,6 @@ export const INITIAL_FLEX_POOL = [
     tags: ['江南燈飾', '質感餐酒']
   },
   {
-    id: 'flex-ikseon',
-    title: '益善洞韓屋咖啡巷弄巡禮',
-    district: 'ikseon',
-    time: '15:00',
-    durationNote: '約 2 小時',
-    estimatedFareFromHotel: 5200,
-    estimatedDistKm: 2.2,
-    estimatedMin: 10,
-    note: '離 UH Continental Seoul 搭車僅 10 分鐘！巷弄避風溫暖，適合雨雪天或想輕鬆喝下午茶時安插。',
-    tags: ['距飯店近', '韓屋下午茶']
-  },
-  {
     id: 'flex-namsan',
     title: '南山纜車＆N 首爾塔冬日百萬夜景',
     district: 'namsan',
@@ -957,7 +1110,7 @@ export const INITIAL_FLEX_POOL = [
 
 export const INITIAL_PACKING_LIST = [
   { id: 'pk-1', category: '極寒保暖穿搭', text: '長版羽絨衣／防風厚大衣（首爾晚間體感可達 -10°C）', checked: true },
-  { id: 'pk-2', category: '極寒保暖穿搭', text: '發熱衣褲（多帶一套供 Day 2 滑雪替換）', checked: true },
+  { id: 'pk-2', category: '極寒保暖穿搭', text: '發熱衣褲（多帶一套供 Day 4 滑雪替換）', checked: true },
   { id: 'pk-3', category: '極寒保暖穿搭', text: '羊毛圍巾、毛帽、觸控保暖手套＆厚羊毛襪', checked: false },
   { id: 'pk-4', category: '極寒保暖穿搭', text: '防滑保暖短靴＋足底／貼式暖暖包（跨年夜必備）', checked: false },
   { id: 'pk-5', category: '滑雪與跨年裝備', text: '滑雪防水手套、脖圍與護唇膏／高保濕乳液', checked: false },
@@ -969,14 +1122,14 @@ export const INITIAL_PACKING_LIST = [
 ];
 
 export const INITIAL_JOURNAL = {
-  summaryNote: '這趟 2026→2027 首爾跨年，我們住進小公洞的 UH Continental Seoul，打算不趕行程、每天好好坐著吃頓好料。記得把當天臨時改動的備案、最喜歡的菜色和下次想再去的店都寫在這裡！',
+  summaryNote: '這趟 2026/12/30→2027/01/04 首爾 6 天 5 夜跨年之旅，住進小公洞 UH Continental Seoul，打算不趕行程、每天好好坐著吃頓好料。記得把當天臨時改動的備案、最喜歡的菜色和下次想再去的店都寫在這裡！',
   entries: [
     {
       id: 'j-1',
       author: '行前期待',
       tag: '聖誕市集',
       date: '2026/12/14',
-      text: '最期待第一晚的光化門聖誕市集點燈，還有 12/31 壓線衝現代百貨紐約風聖誕村跟樂天塔跨年倒數！記得設好 12/17 搶票鬧鐘！'
+      text: '最期待 12/30 第一晚的光化門聖誕市集點燈，還有 12/31 壓線衝現代百貨紐約風聖誕村跟樂天塔跨年倒數！記得設好 12/17 搶票鬧鐘！'
     }
   ]
 };

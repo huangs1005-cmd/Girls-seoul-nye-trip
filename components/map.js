@@ -245,6 +245,7 @@ export function renderPointToPointMap(day, activeLegIndex, zoomLevel = 1) {
     .map((leg, idx) => {
       if (idx === activeLegIndex) return '';
       const p = projectPoint(leg.to.lat, leg.to.lng, bounds);
+      occupiedBoxes.push({ x: p.x, y: p.y, hw: 44, hh: 18 });
       return `
         <g class="map-clickable-stop" data-leg-index="${idx}" style="cursor:pointer;">
           <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="6" fill="#FFFFFF" stroke="#5A8394" stroke-width="2" />
