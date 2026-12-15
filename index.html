@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SEOUL 2026→2027｜首爾跨年 6 天 5 夜清新慢旅指南</title>
   <meta name="description" content="2026/12/30–2027/01/04 韓國首爾跨年 6 天 5 夜清新旅遊網站：UH Continental Seoul 起迄、點到點互動首爾地圖、搭計程車預算試算、起終點兩地天氣對照、現代百貨聖誕村搶票提醒、光化門聖誕市集、滑雪草莓日與每日舒適餐廳 2 選 1。" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23E9F4F8'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='34' fill='%232B7594'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261215" />
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -24,6 +25,10 @@
       <nav class="main-nav" id="mainNav" aria-label="行程分頁導覽"></nav>
 
       <div class="header-tools">
+        <button type="button" class="sync-pill idle" id="btnOpenSyncModal" title="設定或檢視 Google Drive 多人即時同步">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span id="syncPillText">連結 Drive 同步</span>
+        </button>
         <div class="pill-control" title="顯示幣別">
           <select id="currencySelect" aria-label="選擇金額顯示模式">
             <option value="both" selected>₩ + NT$</option>
@@ -41,9 +46,10 @@
     <div class="footer-inner">
       <div>
         <strong>SEOUL 2026→2027 跨年慢旅指南</strong>
-        <span>下榻基地：UH Continental Seoul（서울특별시 중구 소공로 116）</span>
+        <span>下榻基地：UH Continental Seoul（서울특별시 중구 소공로 116）｜<span id="appVersionBadge">v2026.12.15</span></span>
       </div>
       <div class="footer-actions">
+        <button type="button" class="btn btn-ghost-sm" id="btnOpenSyncFooter">☁️ Google Drive 同步設定</button>
         <button type="button" class="btn btn-ghost-sm" id="btnCopyTripSummary">📋 複製最終行程＆回憶摘要</button>
         <button type="button" class="btn btn-ghost-sm" id="btnResetAll">↺ 還原所有預設資料</button>
       </div>
@@ -262,8 +268,83 @@
     </div>
   </div>
 
+  <!-- Google Drive 多人即時同步設定 Modal -->
+  <div class="modal-backdrop" id="driveSyncModalBackdrop" hidden>
+    <div class="modal-dialog" style="max-width:620px;" role="dialog" aria-modal="true" aria-labelledby="driveSyncModalTitle">
+      <div class="modal-header">
+        <h2 id="driveSyncModalTitle">☁️ Google Drive 多人即時同步</h2>
+        <button type="button" class="icon-btn" data-close-modal="driveSyncModalBackdrop" aria-label="關閉視窗">✕</button>
+      </div>
+
+      <div class="modal-form">
+        <div class="sync-status-card" id="driveSyncStatusCard"></div>
+
+        <form id="driveSyncForm" class="modal-form">
+          <div class="form-row-2">
+            <label class="field">
+              <span>你的暱稱（同步紀錄用）</span>
+              <input type="text" name="editorName" placeholder="例如：Daphne、小敏" maxlength="24" />
+            </label>
+            <label class="field">
+              <span>編輯通行碼（選填，未設請留空）</span>
+              <input type="password" name="passcode" placeholder="若未設定請留空" autocomplete="off" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Google Apps Script 同步網址（/exec 結尾）</span>
+            <input type="url" name="syncUrl" placeholder="https://script.google.com/macros/s/....../exec" autocomplete="off" />
+          </label>
+
+          <div class="sync-actions-grid">
+            <button type="submit" class="btn btn-primary">💾 儲存並連線同步</button>
+            <button type="button" class="btn btn-soft-blue" id="btnPullFromDrive">↻ 從 Drive 拉取最新</button>
+            <button type="button" class="btn btn-soft-green" id="btnPushToDrive">⬆️ 上傳目前內容到 Drive</button>
+            <button type="button" class="btn btn-ghost" id="btnCopySyncShareLink">🔗 複製旅伴同步連結</button>
+          </div>
+        </form>
+
+        <details class="sync-setup-details" id="driveSetupDetails" open>
+          <summary>
+            <span>📖 首次設定教學（30 秒串接你的 Google Drive 資料夾）</span>
+            <span style="font-size:11px;font-weight:600;">點擊收合／展開</span>
+          </summary>
+          <ol class="sync-setup-steps">
+            <li>
+              已於你的 Google Drive 建立共用資料檔：
+              <a href="https://drive.google.com/file/d/1UQ1ChY5gPlXst1flDvsabp4yNEkqTDuG/view" target="_blank" rel="noopener">Daphne Antigravity / seoul-nye-2026-sync.json ↗</a>
+            </li>
+            <li>
+              點此開啟 <a href="https://script.google.com/home/start" target="_blank" rel="noopener">Google Apps Script ↗</a> → 點左上角「<strong>新專案</strong>」，按下方按鈕複製程式碼並完整貼上取代原本內容，按儲存：
+              <div style="margin-top:6px;">
+                <button type="button" class="btn btn-soft-blue" id="btnCopyAppsScript" style="padding:5px 11px;font-size:12px;">📋 一鍵複製 Google Apps Script 程式碼（已填入檔案 ID）</button>
+              </div>
+            </li>
+            <li>
+              點右上角「<strong>部署 → 新增部署作業</strong>」→ 類型選「<strong>網頁應用程式</strong>」→ 執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」→ 按「部署」完成授權。
+            </li>
+            <li>
+              複製產生的 <code>https://script.google.com/macros/s/.../exec</code> 網址貼入上方欄位按「儲存並連線同步」即可！之後也能把該網址傳給旅伴，或直接貼給我寫進網站預設值讓所有人自動連線。
+            </li>
+          </ol>
+        </details>
+
+        <div class="sync-backup-row">
+          <span>離線備份（無網路時可手動匯出／匯入）</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button type="button" class="btn btn-ghost-sm" id="btnExportJson">⬇️ 匯出 JSON</button>
+            <label class="btn btn-ghost-sm" style="margin:0;cursor:pointer;">
+              ⬆️ 匯入 JSON
+              <input type="file" id="inputImportJson" accept=".json,application/json" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=20261215"></script>
 </body>
 </html>

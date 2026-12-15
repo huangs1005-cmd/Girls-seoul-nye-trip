@@ -12,8 +12,10 @@ import {
 } from './data/itinerary.js';
 
 import { renderPointToPointMap, buildNaverMapUrl } from './components/map.js';
+import { APP_VERSION, DRIVE_SYNC_DEFAULTS, APPS_SCRIPT_CODE } from './sync-config.js';
 
 const STORAGE_KEY = 'seoul_nye_2026_state_v2';
+const SYNC_META_KEY = 'seoul_nye_2026_drive_sync_meta';
 
 function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -59,15 +61,433 @@ function loadState() {
   }
 }
 
-let state = loadState();
-let toastTimer = null;
+function loadSyncMeta() {
+  const base = {
+    syncUrl: DRIVE_SYNC_DEFAULTS.syncUrl || '',
+    passcode: '',
+    editorName: '旅伴',
+    revision: null,
+    updatedAt: null,
+    updatedBy: '',
+    status: 'idle',
+    errorMsg: '',
+    conflict: null
+  };
+  try {
+    const raw = localStorage.getItem(SYNC_META_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      Object.assign(base, saved);
+      if (!base.syncUrl && DRIVE_SYNC_DEFAULTS.syncUrl) {
+        base.syncUrl = DRIVE_SYNC_DEFAULTS.syncUrl;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
 
-function saveState() {
+  // 支援透過網址 ?sync=<AppsScriptUrl>&passcode=... 一鍵讓旅伴自動連上 Google Drive
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const urlSync = params.get('sync');
+    if (urlSync && /^https:\/\/script\.google\.com\//i.test(urlSync.trim())) {
+      base.syncUrl = urlSync.trim();
+      const urlCode = params.get('passcode');
+      if (urlCode !== null) base.passcode = urlCode;
+      localStorage.setItem(SYNC_META_KEY, JSON.stringify({
+        syncUrl: base.syncUrl,
+        passcode: base.passcode,
+        editorName: base.editorName,
+        revision: base.revision,
+        updatedAt: base.updatedAt,
+        updatedBy: base.updatedBy
+      }));
+      params.delete('sync');
+      params.delete('passcode');
+      const cleanSearch = params.toString();
+      const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+    }
+  } catch {
+    // ignore URL parsing errors in sandboxed iframes
+  }
+
+  base.status = base.syncUrl ? 'synced' : 'idle';
+  return base;
+}
+
+let state = loadState();
+let syncMeta = loadSyncMeta();
+let toastTimer = null;
+let cloudPushTimer = null;
+let isSyncBusy = false;
+
+function persistSyncMeta() {
+  try {
+    localStorage.setItem(
+      SYNC_META_KEY,
+      JSON.stringify({
+        syncUrl: syncMeta.syncUrl,
+        passcode: syncMeta.passcode,
+        editorName: syncMeta.editorName,
+        revision: syncMeta.revision,
+        updatedAt: syncMeta.updatedAt,
+        updatedBy: syncMeta.updatedBy
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function extractSharedState() {
+  return {
+    days: state.days,
+    flexPool: state.flexPool,
+    packing: state.packing,
+    journal: state.journal,
+    reminders: state.reminders,
+    settings: state.settings
+  };
+}
+
+function applySharedState(remoteState) {
+  if (!remoteState || typeof remoteState !== 'object') return false;
+  const def = getDefaultState();
+  state = {
+    ...state,
+    days: Array.isArray(remoteState.days) && remoteState.days.length ? remoteState.days : def.days,
+    flexPool: Array.isArray(remoteState.flexPool) ? remoteState.flexPool : def.flexPool,
+    packing: Array.isArray(remoteState.packing) ? remoteState.packing : def.packing,
+    journal: remoteState.journal ? { ...def.journal, ...remoteState.journal } : def.journal,
+    reminders: remoteState.reminders ? { ...def.reminders, ...remoteState.reminders } : def.reminders,
+    settings: remoteState.settings ? { ...def.settings, ...remoteState.settings } : def.settings
+  };
+  return true;
+}
+
+function formatSyncTime(isoStr) {
+  if (!isoStr) return '尚未同步';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '剛剛';
+  const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (diffSec < 15) return '剛剛';
+  if (diffSec < 60) return `${diffSec} 秒前`;
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分鐘前`;
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${mm}/${dd} ${hh}:${mi}`;
+}
+
+function updateSyncPillUI() {
+  const pill = document.getElementById('btnOpenSyncModal');
+  const textEl = document.getElementById('syncPillText');
+  const verEl = document.getElementById('appVersionBadge');
+  if (verEl) verEl.textContent = `v${APP_VERSION}`;
+  if (!pill || !textEl) return;
+
+  pill.classList.remove('idle', 'syncing', 'synced', 'error', 'conflict');
+  if (!syncMeta.syncUrl) {
+    pill.classList.add('idle');
+    textEl.textContent = '連結 Drive 同步';
+    return;
+  }
+  if (syncMeta.status === 'syncing') {
+    pill.classList.add('syncing');
+    textEl.textContent = 'Drive 同步中…';
+  } else if (syncMeta.status === 'conflict') {
+    pill.classList.add('conflict');
+    textEl.textContent = 'Drive 有新版衝突';
+  } else if (syncMeta.status === 'error') {
+    pill.classList.add('error');
+    textEl.textContent = 'Drive 連線異常';
+  } else {
+    pill.classList.add('synced');
+    textEl.textContent = syncMeta.revision ? `Drive 已同步 v${syncMeta.revision}` : 'Drive 已連線';
+  }
+}
+
+function renderDriveSyncModal() {
+  const card = document.getElementById('driveSyncStatusCard');
+  const form = document.getElementById('driveSyncForm');
+  const details = document.getElementById('driveSetupDetails');
+  if (!card || !form) return;
+
+  form.elements.editorName.value = syncMeta.editorName || '旅伴';
+  form.elements.passcode.value = syncMeta.passcode || '';
+  form.elements.syncUrl.value = syncMeta.syncUrl || '';
+  if (details) {
+    details.open = !syncMeta.syncUrl;
+  }
+
+  card.classList.remove('connected', 'conflict');
+  if (!syncMeta.syncUrl) {
+    card.innerHTML = `
+      <div class="sync-status-top">
+        <strong>📂 尚未連結 Google Drive 同步網址（目前僅存於本機瀏覽器）</strong>
+        <a href="${DRIVE_SYNC_DEFAULTS.folderUrl}" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:600;">開啟 Drive 資料夾 ↗</a>
+      </div>
+      <div class="sync-meta-line">
+        <span>照下方 30 秒教學部署 Google Apps Script 後，你與旅伴在任何手機／電腦的修改都會即時同步到你的 Google Drive！</span>
+      </div>
+    `;
+    return;
+  }
+
+  if (syncMeta.conflict) {
+    card.classList.add('conflict');
+    card.innerHTML = `
+      <div class="sync-status-top">
+        <strong>⚠️ 偵測到 Google Drive 上有較新的旅伴版本（v${syncMeta.conflict.revision}）</strong>
+        <span>最後編輯：${escapeHtml(syncMeta.conflict.updatedBy || '旅伴')}（${formatSyncTime(syncMeta.conflict.updatedAt)}）</span>
+      </div>
+      <div class="sync-meta-line">
+        <span>為避免覆蓋旅伴剛改好的內容，請選擇要保留哪一個版本：</span>
+      </div>
+      <div class="sync-actions-grid">
+        <button type="button" class="btn btn-soft-blue" id="btnResolvePull" style="padding:6px 11px;font-size:12px;">⬇️ 採用 Drive 最新版（v${syncMeta.conflict.revision}）</button>
+        <button type="button" class="btn btn-danger-soft" id="btnResolveForcePush" style="padding:6px 11px;font-size:12px;">⬆️ 用我目前的畫面覆蓋 Drive</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (syncMeta.status === 'error') {
+    card.classList.add('conflict');
+    card.innerHTML = `
+      <div class="sync-status-top">
+        <strong>⚠️ Google Drive 同步暫時無法連線</strong>
+        <a href="${DRIVE_SYNC_DEFAULTS.fileUrl}" target="_blank" rel="noopener" style="color:var(--sky-600);font-weight:600;">檢視 Drive 檔案 ↗</a>
+      </div>
+      <div class="sync-meta-line">
+        <span>錯誤訊息：${escapeHtml(syncMeta.errorMsg || '請確認 Apps Script 網址是否正確，且部署權限已設為「所有人」。')}</span>
+      </div>
+    `;
+    return;
+  }
+
+  card.classList.add('connected');
+  card.innerHTML = `
+    <div class="sync-status-top">
+      <strong>✅ 已連線 Google Drive 自動雙向同步</strong>
+      <a href="${DRIVE_SYNC_DEFAULTS.fileUrl}" target="_blank" rel="noopener" style="color:var(--sage-600);font-weight:700;">檢視 Drive 雲端檔 ↗</a>
+    </div>
+    <div class="sync-meta-line">
+      <span>目前雲端版本：<strong>v${syncMeta.revision || 1}</strong></span>
+      <span>最後同步：<strong>${formatSyncTime(syncMeta.updatedAt)}</strong></span>
+      <span>最後編輯者：<strong>${escapeHtml(syncMeta.updatedBy || '尚未紀錄')}</strong></span>
+    </div>
+  `;
+}
+
+function openDriveSyncModal() {
+  renderDriveSyncModal();
+  const bd = document.getElementById('driveSyncModalBackdrop');
+  if (bd) bd.hidden = false;
+}
+
+function buildDriveRequestUrl(action) {
+  const base = (syncMeta.syncUrl || '').trim();
+  const sep = base.includes('?') ? '&' : '?';
+  const params = new URLSearchParams({ action, _t: String(Date.now()) });
+  if (syncMeta.passcode) params.set('passcode', syncMeta.passcode);
+  return `${base}${sep}${params.toString()}`;
+}
+
+async function pullFromDrive({ silent = false } = {}) {
+  if (!syncMeta.syncUrl) return false;
+  if (isSyncBusy) return false;
+  isSyncBusy = true;
+  syncMeta.status = 'syncing';
+  syncMeta.errorMsg = '';
+  updateSyncPillUI();
+  renderDriveSyncModal();
+
+  try {
+    const res = await fetch(buildDriveRequestUrl('read'), { method: 'GET', cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.message || data.error || '讀取失敗');
+
+    if (data.state && typeof data.state === 'object') {
+      applySharedState(data.state);
+      syncMeta.revision = Number(data.revision) || 1;
+      syncMeta.updatedAt = data.updatedAt || new Date().toISOString();
+      syncMeta.updatedBy = data.updatedBy || 'Google Drive';
+      syncMeta.conflict = null;
+      syncMeta.status = 'synced';
+      persistSyncMeta();
+      saveState({ skipCloudPush: true });
+      renderApp();
+      updateSyncPillUI();
+      renderDriveSyncModal();
+      if (!silent) {
+        showToast(`☁️ 已從 Google Drive 載入最新版（v${syncMeta.revision}）`);
+      }
+      return true;
+    } else {
+      // Drive 檔案還是空的，自動將目前行程作為第 1 版上傳
+      isSyncBusy = false;
+      return await pushToDrive({ force: true, silent });
+    }
+  } catch (err) {
+    syncMeta.status = 'error';
+    syncMeta.errorMsg = String(err?.message || err);
+    updateSyncPillUI();
+    renderDriveSyncModal();
+    if (!silent) {
+      showToast(`Google Drive 同步失敗：${syncMeta.errorMsg}`);
+    }
+    return false;
+  } finally {
+    isSyncBusy = false;
+  }
+}
+
+async function pushToDrive({ force = false, silent = false } = {}) {
+  if (!syncMeta.syncUrl) return false;
+  if (isSyncBusy) {
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(() => pushToDrive({ force, silent }), 1200);
+    return false;
+  }
+  isSyncBusy = true;
+  syncMeta.status = 'syncing';
+  syncMeta.errorMsg = '';
+  updateSyncPillUI();
+
+  try {
+    // 使用 text/plain 避免 Google Apps Script CORS preflight (OPTIONS) 問題
+    const res = await fetch(syncMeta.syncUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'write',
+        passcode: syncMeta.passcode || '',
+        baseRevision: force ? null : syncMeta.revision,
+        force: Boolean(force),
+        updatedBy: (syncMeta.editorName || '旅伴').trim() || '旅伴',
+        state: extractSharedState()
+      })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    if (data.conflict) {
+      syncMeta.status = 'conflict';
+      syncMeta.conflict = data;
+      updateSyncPillUI();
+      renderDriveSyncModal();
+      showToast(`⚠️ Drive 上已有「${data.updatedBy || '旅伴'}」的新版（v${data.revision}），請點右上角處理`);
+      return false;
+    }
+
+    if (!data.ok) throw new Error(data.message || data.error || '寫入失敗');
+
+    syncMeta.revision = Number(data.revision) || (syncMeta.revision || 0) + 1;
+    syncMeta.updatedAt = data.updatedAt || new Date().toISOString();
+    syncMeta.updatedBy = data.updatedBy || syncMeta.editorName || '旅伴';
+    syncMeta.conflict = null;
+    syncMeta.status = 'synced';
+    persistSyncMeta();
+    updateSyncPillUI();
+    renderDriveSyncModal();
+    if (!silent) {
+      showToast(`☁️ 已同步儲存至 Google Drive（v${syncMeta.revision}）`);
+    }
+    return true;
+  } catch (err) {
+    syncMeta.status = 'error';
+    syncMeta.errorMsg = String(err?.message || err);
+    updateSyncPillUI();
+    renderDriveSyncModal();
+    if (!silent) {
+      showToast(`上傳至 Google Drive 失敗：${syncMeta.errorMsg}`);
+    }
+    return false;
+  } finally {
+    isSyncBusy = false;
+  }
+}
+
+async function checkDriveRevision() {
+  if (!syncMeta.syncUrl || isSyncBusy || cloudPushTimer || document.hidden || syncMeta.conflict) return;
+  try {
+    const res = await fetch(buildDriveRequestUrl('meta'), { method: 'GET', cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.ok && typeof data.revision === 'number' && data.revision > (syncMeta.revision || 0)) {
+      await pullFromDrive({ silent: false });
+    }
+  } catch {
+    // 靜默略過背景輪詢偶發網路波動
+  }
+}
+
+function scheduleCloudPush() {
+  if (!syncMeta.syncUrl) return;
+  clearTimeout(cloudPushTimer);
+  syncMeta.status = 'syncing';
+  updateSyncPillUI();
+  cloudPushTimer = setTimeout(() => {
+    cloudPushTimer = null;
+    pushToDrive({ force: false, silent: true });
+  }, 900);
+}
+
+function saveState({ skipCloudPush = false } = {}) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
     // ignore storage quota errors
   }
+  if (!skipCloudPush && syncMeta.syncUrl) {
+    scheduleCloudPush();
+  }
+}
+
+function exportStateJson() {
+  const doc = {
+    schemaVersion: 2,
+    revision: syncMeta.revision || 1,
+    updatedAt: new Date().toISOString(),
+    updatedBy: syncMeta.editorName || '手動匯出',
+    state: extractSharedState()
+  };
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `seoul-nye-2026-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('已下載行程 JSON 備份檔');
+}
+
+function importStateJsonFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || '{}'));
+      const incoming = parsed.state || parsed;
+      if (!Array.isArray(incoming.days) || !incoming.days.length) {
+        throw new Error('JSON 檔格式不符');
+      }
+      applySharedState(incoming);
+      saveState();
+      renderApp();
+      renderDriveSyncModal();
+      showToast('已成功匯入行程備份！');
+    } catch (err) {
+      showToast(`匯入失敗：${err?.message || '請確認檔案格式'}`);
+    }
+  };
+  reader.readAsText(file, 'utf-8');
 }
 
 function showToast(msg) {
@@ -1555,10 +1975,68 @@ function bindEvents() {
       return;
     }
 
+    if (target.closest('#btnOpenSyncModal') || target.closest('#btnOpenSyncFooter')) {
+      openDriveSyncModal();
+      return;
+    }
+
+    if (target.closest('#btnCopyAppsScript')) {
+      copyText(APPS_SCRIPT_CODE, '已複製 Google Apps Script 程式碼（已內建你的 Drive 檔案 ID）！');
+      return;
+    }
+
+    if (target.closest('#btnPullFromDrive')) {
+      if (!syncMeta.syncUrl) {
+        showToast('請先貼上 Google Apps Script 同步網址並按「儲存並連線同步」');
+        return;
+      }
+      pullFromDrive({ silent: false });
+      return;
+    }
+
+    if (target.closest('#btnPushToDrive')) {
+      if (!syncMeta.syncUrl) {
+        showToast('請先貼上 Google Apps Script 同步網址並按「儲存並連線同步」');
+        return;
+      }
+      pushToDrive({ force: false, silent: false });
+      return;
+    }
+
+    if (target.closest('#btnResolvePull')) {
+      pullFromDrive({ silent: false });
+      return;
+    }
+
+    if (target.closest('#btnResolveForcePush')) {
+      pushToDrive({ force: true, silent: false });
+      return;
+    }
+
+    if (target.closest('#btnCopySyncShareLink')) {
+      const form = document.getElementById('driveSyncForm');
+      const currentUrl = (form?.elements?.syncUrl?.value || syncMeta.syncUrl || '').trim();
+      if (!currentUrl) {
+        showToast('請先貼上 Google Apps Script 同步網址，才能產生旅伴同步連結');
+        return;
+      }
+      const shareBase = `${window.location.origin}${window.location.pathname}`;
+      const params = new URLSearchParams({ sync: currentUrl });
+      const code = (form?.elements?.passcode?.value ?? syncMeta.passcode ?? '').trim();
+      if (code) params.set('passcode', code);
+      copyText(`${shareBase}?${params.toString()}`, '已複製旅伴專屬同步網址！貼到 LINE 群組，大家點開即自動連上 Google Drive');
+      return;
+    }
+
+    if (target.closest('#btnExportJson')) {
+      exportStateJson();
+      return;
+    }
+
     const navBtn = target.closest('[data-nav]');
     if (navBtn) {
       state.activeTab = navBtn.dataset.nav;
-      saveState();
+      saveState({ skipCloudPush: true });
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -1589,7 +2067,7 @@ function bindEvents() {
     const mapLegEl = target.closest('[data-leg-index]');
     if (mapLegEl && state.activeTab.startsWith('day')) {
       state.activeLegByDay[state.activeTab] = Number(mapLegEl.dataset.legIndex);
-      saveState();
+      saveState({ skipCloudPush: true });
       renderApp();
       return;
     }
@@ -1638,7 +2116,7 @@ function bindEvents() {
       if (legCard) {
         const [dayId, idxStr] = legCard.dataset.selectLeg.split('::');
         state.activeLegByDay[dayId] = Number(idxStr);
-        saveState();
+        saveState({ skipCloudPush: true });
         renderApp();
         return;
       }
@@ -2111,6 +2589,35 @@ function bindEvents() {
       return;
     }
 
+    if (form.id === 'driveSyncForm') {
+      e.preventDefault();
+      const rawUrl = (form.elements.syncUrl.value || '').trim();
+      const editorName = (form.elements.editorName.value || '').trim() || '旅伴';
+      const passcode = (form.elements.passcode.value || '').trim();
+
+      if (rawUrl && !/^https:\/\/script\.google\.com\//i.test(rawUrl)) {
+        showToast('請填入有效的 Google Apps Script 網址（https://script.google.com/macros/s/.../exec）');
+        return;
+      }
+
+      syncMeta.syncUrl = rawUrl;
+      syncMeta.editorName = editorName;
+      syncMeta.passcode = passcode;
+      syncMeta.conflict = null;
+      syncMeta.errorMsg = '';
+      syncMeta.status = rawUrl ? 'syncing' : 'idle';
+      persistSyncMeta();
+      updateSyncPillUI();
+      renderDriveSyncModal();
+
+      if (rawUrl) {
+        pullFromDrive({ silent: false });
+      } else {
+        showToast('已解除 Google Drive 連線，改為僅存本機瀏覽器');
+      }
+      return;
+    }
+
     if (form.id === 'addJournalForm') {
       e.preventDefault();
       const author = form.elements.author.value.trim();
@@ -2129,6 +2636,14 @@ function bindEvents() {
       saveState();
       renderApp();
       showToast('已張貼旅伴跨年感想！');
+    }
+  });
+
+  document.getElementById('inputImportJson')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      importStateJsonFile(file);
+      e.target.value = '';
     }
   });
 
@@ -2164,13 +2679,27 @@ function bindEvents() {
     renderApp();
     showToast('已移除該候選餐廳');
   });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && syncMeta.syncUrl) {
+      checkDriveRevision();
+    }
+  });
 }
 
 function init() {
   populateDistrictSelects();
   bindEvents();
   renderApp();
+  updateSyncPillUI();
   setInterval(updateLiveCountdowns, 1000);
+
+  if (syncMeta.syncUrl) {
+    pullFromDrive({ silent: true });
+  }
+  setInterval(() => {
+    if (syncMeta.syncUrl) checkDriveRevision();
+  }, DRIVE_SYNC_DEFAULTS.pollIntervalMs || 25000);
 }
 
 init();
