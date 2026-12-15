@@ -1,10 +1,10 @@
 // Google Drive 雲端同步設定檔（可填入已部署的 Google Apps Script Web App 網址，讓所有旅伴開啟網站即自動同步）
 
-export const APP_VERSION = '2026.12.15-gdrive';
+export const APP_VERSION = '2026.12.15-gdrive-live';
 
 export const DRIVE_SYNC_DEFAULTS = {
   // 完成 Google Apps Script 部署後，將 https://script.google.com/macros/s/.../exec 貼在下方即可讓所有裝置自動連線：
-  syncUrl: '',
+  syncUrl: 'https://script.google.com/macros/s/AKfycbxT4CN2i2R47_nwCDDELTp7tUKXjTXHvNTfBxnl8JJUWqRZ00jacP8K3mPYRtnXilmw/exec',
   folderId: '1Jim2f3i3wJ1RCgkGqkdENoMr7oc1IdQ0',
   folderUrl: 'https://drive.google.com/drive/folders/1Jim2f3i3wJ1RCgkGqkdENoMr7oc1IdQ0',
   fileId: '1UQ1ChY5gPlXst1flDvsabp4yNEkqTDuG',

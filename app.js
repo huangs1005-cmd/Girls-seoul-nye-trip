@@ -12,7 +12,7 @@ import {
 } from './data/itinerary.js';
 
 import { renderPointToPointMap, buildNaverMapUrl } from './components/map.js';
-import { APP_VERSION, DRIVE_SYNC_DEFAULTS, APPS_SCRIPT_CODE } from './sync-config.js';
+import { APP_VERSION, DRIVE_SYNC_DEFAULTS, APPS_SCRIPT_CODE } from './sync-config.js?v=20261215b';
 
 const STORAGE_KEY = 'seoul_nye_2026_state_v2';
 const SYNC_META_KEY = 'seoul_nye_2026_drive_sync_meta';
