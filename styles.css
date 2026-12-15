@@ -1941,10 +1941,105 @@ a {
 }
 
 /* ==================== MODALS & TOAST ==================== */
+.passcode-gate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  background: linear-gradient(145deg, rgba(235, 245, 248, 0.96), rgba(234, 244, 240, 0.96));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.passcode-gate-overlay[hidden] {
+  display: none;
+}
+
+.passcode-gate-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border: 1px solid var(--sky-border);
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(24, 54, 66, 0.14);
+  padding: 28px 26px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.passcode-gate-head {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.passcode-gate-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: linear-gradient(140deg, var(--sky-100), var(--sage-100));
+  border: 1px solid var(--sky-border);
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+
+.passcode-gate-head h1 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--ink-900);
+}
+
+.passcode-gate-head p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-500);
+  line-height: 1.5;
+}
+
+.passcode-gate-msg {
+  font-size: 12.5px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  color: var(--ink-700);
+  line-height: 1.5;
+}
+
+.passcode-gate-msg[hidden] {
+  display: none;
+}
+
+.passcode-gate-msg.error {
+  background: var(--rose-100);
+  border-color: #f3cfd2;
+  color: var(--rose-600);
+}
+
+.passcode-gate-msg.info {
+  background: var(--sky-100);
+  border-color: var(--sky-border);
+  color: var(--sky-600);
+}
+
+.passcode-gate-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 95;
   background: rgba(20, 38, 45, 0.42);
   backdrop-filter: blur(4px);
   display: grid;

@@ -12,7 +12,7 @@ import {
 } from './data/itinerary.js';
 
 import { renderPointToPointMap, buildNaverMapUrl } from './components/map.js';
-import { APP_VERSION, DRIVE_SYNC_DEFAULTS, APPS_SCRIPT_CODE } from './sync-config.js?v=20261215b';
+import { APP_VERSION, DRIVE_SYNC_DEFAULTS, APPS_SCRIPT_CODE } from './sync-config.js?v=20261215c';
 
 const STORAGE_KEY = 'seoul_nye_2026_state_v2';
 const SYNC_META_KEY = 'seoul_nye_2026_drive_sync_meta';
@@ -69,6 +69,7 @@ function loadSyncMeta() {
     revision: null,
     updatedAt: null,
     updatedBy: '',
+    unlocked: false,
     status: 'idle',
     errorMsg: '',
     conflict: null
@@ -78,6 +79,7 @@ function loadSyncMeta() {
     if (raw) {
       const saved = JSON.parse(raw);
       Object.assign(base, saved);
+      base.unlocked = false;
       if (!base.syncUrl && DRIVE_SYNC_DEFAULTS.syncUrl) {
         base.syncUrl = DRIVE_SYNC_DEFAULTS.syncUrl;
       }
@@ -86,14 +88,12 @@ function loadSyncMeta() {
     // ignore storage errors
   }
 
-  // 支援透過網址 ?sync=<AppsScriptUrl>&passcode=... 一鍵讓旅伴自動連上 Google Drive
+  // 支援透過網址 ?sync=<AppsScriptUrl> 綁定同步端點（為維護安全，不從網址讀取通行碼）
   try {
     const params = new URLSearchParams(window.location.search);
     const urlSync = params.get('sync');
     if (urlSync && /^https:\/\/script\.google\.com\//i.test(urlSync.trim())) {
       base.syncUrl = urlSync.trim();
-      const urlCode = params.get('passcode');
-      if (urlCode !== null) base.passcode = urlCode;
       localStorage.setItem(SYNC_META_KEY, JSON.stringify({
         syncUrl: base.syncUrl,
         passcode: base.passcode,
@@ -282,6 +282,66 @@ function renderDriveSyncModal() {
   `;
 }
 
+function isGateRequired() {
+  return Boolean(DRIVE_SYNC_DEFAULTS.requirePasscode && syncMeta.syncUrl);
+}
+
+function setPasscodeGateMessage(msg = '', type = '') {
+  const el = document.getElementById('passcodeGateMsg');
+  if (!el) return;
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = '';
+    el.classList.remove('error', 'info');
+    return;
+  }
+  el.hidden = false;
+  el.textContent = msg;
+  el.classList.remove('error', 'info');
+  if (type) el.classList.add(type);
+}
+
+function showPasscodeGate(message = '', type = '') {
+  const overlay = document.getElementById('passcodeGateOverlay');
+  const form = document.getElementById('passcodeGateForm');
+  if (form) {
+    form.elements.passcode.value = '';
+    if (syncMeta.editorName && syncMeta.editorName !== '旅伴') {
+      form.elements.editorName.value = syncMeta.editorName;
+    }
+  }
+  setPasscodeGateMessage(message, type);
+  if (overlay) overlay.hidden = false;
+}
+
+function hidePasscodeGate() {
+  const overlay = document.getElementById('passcodeGateOverlay');
+  if (overlay) overlay.hidden = true;
+  setPasscodeGateMessage('', '');
+}
+
+function lockDeviceWithReason(reason = '已鎖定此裝置，請重新輸入團長核准的私密通行碼。') {
+  clearTimeout(cloudPushTimer);
+  cloudPushTimer = null;
+  syncMeta.passcode = '';
+  syncMeta.unlocked = false;
+  syncMeta.conflict = null;
+  syncMeta.status = 'idle';
+  persistSyncMeta();
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  const root = document.getElementById('appRoot');
+  if (root) root.innerHTML = '';
+  const nav = document.getElementById('mainNav');
+  if (nav) nav.innerHTML = '';
+  closeModal('driveSyncModalBackdrop');
+  updateSyncPillUI();
+  showPasscodeGate(reason, 'error');
+}
+
 function openDriveSyncModal() {
   renderDriveSyncModal();
   const bd = document.getElementById('driveSyncModalBackdrop');
@@ -296,7 +356,7 @@ function buildDriveRequestUrl(action) {
   return `${base}${sep}${params.toString()}`;
 }
 
-async function pullFromDrive({ silent = false } = {}) {
+async function pullFromDrive({ silent = false, fromGate = false } = {}) {
   if (!syncMeta.syncUrl) return false;
   if (isSyncBusy) return false;
   isSyncBusy = true;
@@ -305,11 +365,27 @@ async function pullFromDrive({ silent = false } = {}) {
   updateSyncPillUI();
   renderDriveSyncModal();
 
+  const unlockBtn = document.getElementById('btnUnlockGate');
+  if (fromGate && unlockBtn) {
+    unlockBtn.disabled = true;
+    unlockBtn.textContent = '🔄 驗證通行碼並載入最新行程…';
+  }
+
   try {
     const res = await fetch(buildDriveRequestUrl('read'), { method: 'GET', cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+
+    if (data.error === 'PASSCODE_REQUIRED') {
+      const msg = data.message || '私密通行碼不正確或已被團長停用，請向團長確認最新通行碼。';
+      lockDeviceWithReason(msg);
+      return false;
+    }
     if (!data.ok) throw new Error(data.message || data.error || '讀取失敗');
+
+    if (data.memberLabel && (!syncMeta.editorName || syncMeta.editorName === '旅伴')) {
+      syncMeta.editorName = data.memberLabel;
+    }
 
     if (data.state && typeof data.state === 'object') {
       applySharedState(data.state);
@@ -317,37 +393,53 @@ async function pullFromDrive({ silent = false } = {}) {
       syncMeta.updatedAt = data.updatedAt || new Date().toISOString();
       syncMeta.updatedBy = data.updatedBy || 'Google Drive';
       syncMeta.conflict = null;
+      syncMeta.unlocked = true;
       syncMeta.status = 'synced';
       persistSyncMeta();
       saveState({ skipCloudPush: true });
+      hidePasscodeGate();
       renderApp();
       updateSyncPillUI();
       renderDriveSyncModal();
       if (!silent) {
-        showToast(`☁️ 已從 Google Drive 載入最新版（v${syncMeta.revision}）`);
+        showToast(`☁️ 驗證通過，已載入 Google Drive 最新行程（v${syncMeta.revision}）`);
       }
       return true;
     } else {
-      // Drive 檔案還是空的，自動將目前行程作為第 1 版上傳
+      syncMeta.unlocked = true;
+      hidePasscodeGate();
       isSyncBusy = false;
+      renderApp();
       return await pushToDrive({ force: true, silent });
     }
   } catch (err) {
     syncMeta.status = 'error';
-    syncMeta.errorMsg = String(err?.message || err);
+    const rawMsg = String(err?.message || err);
+    const friendlyMsg =
+      rawMsg.includes('Failed to fetch') || rawMsg.includes('Unexpected token') || rawMsg.includes('JSON')
+        ? '目前無法連上 Google Apps Script（請團長確認已於 Apps Script「管理部署作業」將「誰可以存取」設為「所有人」，並建立新版本部署）。'
+        : rawMsg;
+    syncMeta.errorMsg = friendlyMsg;
     updateSyncPillUI();
     renderDriveSyncModal();
-    if (!silent) {
-      showToast(`Google Drive 同步失敗：${syncMeta.errorMsg}`);
+    if (isGateRequired() && !syncMeta.unlocked) {
+      showPasscodeGate(`⚠️ ${friendlyMsg}`, 'error');
+    } else if (!silent) {
+      showToast(`Google Drive 同步失敗：${friendlyMsg}`);
     }
     return false;
   } finally {
     isSyncBusy = false;
+    if (unlockBtn) {
+      unlockBtn.disabled = false;
+      unlockBtn.textContent = '🔓 驗證通行碼並進入行程';
+    }
   }
 }
 
 async function pushToDrive({ force = false, silent = false } = {}) {
   if (!syncMeta.syncUrl) return false;
+  if (isGateRequired() && !syncMeta.unlocked) return false;
   if (isSyncBusy) {
     clearTimeout(cloudPushTimer);
     cloudPushTimer = setTimeout(() => pushToDrive({ force, silent }), 1200);
@@ -374,6 +466,11 @@ async function pushToDrive({ force = false, silent = false } = {}) {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+
+    if (data.error === 'PASSCODE_REQUIRED') {
+      lockDeviceWithReason(data.message || '私密通行碼已被團長更新或停用，請重新輸入。');
+      return false;
+    }
 
     if (data.conflict) {
       syncMeta.status = 'conflict';
@@ -414,10 +511,15 @@ async function pushToDrive({ force = false, silent = false } = {}) {
 
 async function checkDriveRevision() {
   if (!syncMeta.syncUrl || isSyncBusy || cloudPushTimer || document.hidden || syncMeta.conflict) return;
+  if (isGateRequired() && !syncMeta.unlocked) return;
   try {
     const res = await fetch(buildDriveRequestUrl('meta'), { method: 'GET', cache: 'no-store' });
     if (!res.ok) return;
     const data = await res.json();
+    if (data.error === 'PASSCODE_REQUIRED') {
+      lockDeviceWithReason(data.message || '此組通行碼已被團長停用，已自動鎖定畫面。');
+      return;
+    }
     if (data.ok && typeof data.revision === 'number' && data.revision > (syncMeta.revision || 0)) {
       await pullFromDrive({ silent: false });
     }
@@ -1975,19 +2077,25 @@ function bindEvents() {
       return;
     }
 
-    if (target.closest('#btnOpenSyncModal') || target.closest('#btnOpenSyncFooter')) {
+    if (target.closest('#btnOpenSyncModal') || target.closest('#btnOpenSyncFooter') || target.closest('#btnOpenSyncFromGate')) {
       openDriveSyncModal();
       return;
     }
 
+    if (target.closest('#btnLockDevice')) {
+      lockDeviceWithReason('已登出並清除此裝置快取，重新輸入通行碼即可進入。');
+      showToast('已鎖定此裝置');
+      return;
+    }
+
     if (target.closest('#btnCopyAppsScript')) {
-      copyText(APPS_SCRIPT_CODE, '已複製 Google Apps Script 程式碼（已內建你的 Drive 檔案 ID）！');
+      copyText(APPS_SCRIPT_CODE, '已複製新版私密通行碼程式碼（請記得修改 ALLOWED_PASSCODES）！');
       return;
     }
 
     if (target.closest('#btnPullFromDrive')) {
       if (!syncMeta.syncUrl) {
-        showToast('請先貼上 Google Apps Script 同步網址並按「儲存並連線同步」');
+        showToast('請先貼上 Google Apps Script 同步網址並按「儲存並驗證連線」');
         return;
       }
       pullFromDrive({ silent: false });
@@ -1996,7 +2104,7 @@ function bindEvents() {
 
     if (target.closest('#btnPushToDrive')) {
       if (!syncMeta.syncUrl) {
-        showToast('請先貼上 Google Apps Script 同步網址並按「儲存並連線同步」');
+        showToast('請先貼上 Google Apps Script 同步網址並按「儲存並驗證連線」');
         return;
       }
       pushToDrive({ force: false, silent: false });
@@ -2014,17 +2122,8 @@ function bindEvents() {
     }
 
     if (target.closest('#btnCopySyncShareLink')) {
-      const form = document.getElementById('driveSyncForm');
-      const currentUrl = (form?.elements?.syncUrl?.value || syncMeta.syncUrl || '').trim();
-      if (!currentUrl) {
-        showToast('請先貼上 Google Apps Script 同步網址，才能產生旅伴同步連結');
-        return;
-      }
       const shareBase = `${window.location.origin}${window.location.pathname}`;
-      const params = new URLSearchParams({ sync: currentUrl });
-      const code = (form?.elements?.passcode?.value ?? syncMeta.passcode ?? '').trim();
-      if (code) params.set('passcode', code);
-      copyText(`${shareBase}?${params.toString()}`, '已複製旅伴專屬同步網址！貼到 LINE 群組，大家點開即自動連上 Google Drive');
+      copyText(shareBase, '已複製網站網址！請另外私訊告知旅伴「核准通行碼」（網址不含密碼更安全）');
       return;
     }
 
@@ -2589,6 +2688,23 @@ function bindEvents() {
       return;
     }
 
+    if (form.id === 'passcodeGateForm') {
+      e.preventDefault();
+      const passcode = (form.elements.passcode.value || '').trim();
+      const editorName = (form.elements.editorName.value || '').trim();
+      if (!passcode) {
+        setPasscodeGateMessage('請輸入團長提供的私密通行碼。', 'error');
+        return;
+      }
+      syncMeta.passcode = passcode;
+      if (editorName) syncMeta.editorName = editorName;
+      syncMeta.conflict = null;
+      persistSyncMeta();
+      setPasscodeGateMessage('🔄 正在向 Google Drive 驗證通行碼並載入最新行程…', 'info');
+      pullFromDrive({ silent: false, fromGate: true });
+      return;
+    }
+
     if (form.id === 'driveSyncForm') {
       e.preventDefault();
       const rawUrl = (form.elements.syncUrl.value || '').trim();
@@ -2613,6 +2729,9 @@ function bindEvents() {
       if (rawUrl) {
         pullFromDrive({ silent: false });
       } else {
+        syncMeta.unlocked = true;
+        hidePasscodeGate();
+        renderApp();
         showToast('已解除 Google Drive 連線，改為僅存本機瀏覽器');
       }
       return;
@@ -2690,13 +2809,23 @@ function bindEvents() {
 function init() {
   populateDistrictSelects();
   bindEvents();
-  renderApp();
   updateSyncPillUI();
   setInterval(updateLiveCountdowns, 1000);
 
-  if (syncMeta.syncUrl) {
-    pullFromDrive({ silent: true });
+  if (isGateRequired()) {
+    if (syncMeta.passcode) {
+      showPasscodeGate('🔄 正在驗證通行碼並載入 Google Drive 最新行程…', 'info');
+      pullFromDrive({ silent: true, fromGate: true });
+    } else {
+      showPasscodeGate('', '');
+    }
+  } else {
+    renderApp();
+    if (syncMeta.syncUrl) {
+      pullFromDrive({ silent: true });
+    }
   }
+
   setInterval(() => {
     if (syncMeta.syncUrl) checkDriveRevision();
   }, DRIVE_SYNC_DEFAULTS.pollIntervalMs || 25000);

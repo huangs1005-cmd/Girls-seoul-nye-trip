@@ -1,23 +1,44 @@
 /**
- * SEOUL 2026→2027 首爾跨年慢旅網站 — Google Drive 多人即時同步 API
+ * SEOUL 2026→2027 首爾跨年慢旅網站 — Google Drive 私密通行碼保護同步 API
  *
- * 【30 秒部署步驟】
- * 1. 前往 https://script.google.com/home/start 點選「新專案」
- * 2. 將此檔案全部內容貼上並覆蓋原本的 Code.gs，按 Ctrl/Cmd+S 儲存（專案可命名為 Seoul NYE Sync）
- * 3. 點選右上角「部署」→「新增部署作業」→ 齒輪選擇「網頁應用程式」
- *    - 執行身分：我（你的 Google 帳號）
- *    - 誰可以存取：所有人
- * 4. 點選「部署」並完成 Google 權限授權（點「進階」→「前往未安全專案」→「允許」）
- * 5. 複製產生的「網頁應用程式網址（https://script.google.com/macros/s/.../exec）」
- *    貼回網站右上角「☁️ Google Drive 同步」或貼到 sync-config.js 即可永久全自動同步！
+ * 【啟用／更新步驟】
+ * 1. 先在下方 ALLOWED_PASSCODES 填入你核准的私密通行碼（可全團共用 1 組，或每人各自 1 組以便單獨撤銷）
+ * 2. 按 Ctrl/Cmd + S 儲存
+ * 3. 點右上角「部署」→「管理部署作業」→ 點右上角「✏️ 編輯」：
+ *    - 版本：選「建立新版本」
+ *    - 執行身分：我
+ *    - 誰可以存取：所有人（別擔心！外層僅為網路通道，真正門禁由下方 ALLOWED_PASSCODES 把關，沒密碼完全無法讀寫！）
+ * 4. 按「部署」即生效（網址會維持同一個，不用重新改網站程式碼！）
  */
 
 const FILE_ID = '1UQ1ChY5gPlXst1flDvsabp4yNEkqTDuG';
 const FOLDER_ID = '1Jim2f3i3wJ1RCgkGqkdENoMr7oc1IdQ0';
 const FILE_NAME = 'seoul-nye-2026-sync.json';
 
-// 選填：若想設定編輯通行碼（例如 'seoul2027'），填在下方引號內；留空代表旅伴開啟連結即可直接共同編輯
-const OPTIONAL_PASSCODE = '';
+/**
+ * ✅ 核准名單與私密通行碼（格式：'通行碼': '成員稱呼'）
+ * - 只有輸入這裡列出的通行碼才能讀取或編輯行程；沒密碼會直接被拒絕存取。
+ * - 想撤銷某位成員權限：只要刪掉她的那一行，再「管理部署作業 → 編輯 → 建立新版本 → 部署」，她就會立刻被鎖出！
+ * ⚠️ 請務必將下方的範例密碼改成只有你和旅伴知道的私密密碼！
+ */
+const ALLOWED_PASSCODES = {
+  'daphne-seoul-2027': 'Daphne（團長）',
+  // 若想給每位旅伴各自專屬密碼，可像這樣新增（刪掉該行即可隨時撤銷該成員權限）：
+  // 'amy-seoul-2027': 'Amy',
+  // 'mina-seoul-2027': 'Mina',
+};
+
+function verifyPasscode_(code) {
+  const clean = String(code || '').trim();
+  const keys = Object.keys(ALLOWED_PASSCODES || {});
+  if (!keys.length) {
+    return { ok: true, memberLabel: '' };
+  }
+  if (!clean || !Object.prototype.hasOwnProperty.call(ALLOWED_PASSCODES, clean)) {
+    return { ok: false, memberLabel: '' };
+  }
+  return { ok: true, memberLabel: String(ALLOWED_PASSCODES[clean] || '') };
+}
 
 function getSyncFile_() {
   if (FILE_ID) {
@@ -62,13 +83,24 @@ function jsonResponse_(obj) {
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
-    if (OPTIONAL_PASSCODE && params.passcode !== OPTIONAL_PASSCODE) {
-      return jsonResponse_({ ok: false, error: 'PASSCODE_REQUIRED', message: '通行碼不正確或尚未輸入' });
+    const auth = verifyPasscode_(params.passcode);
+    if (!auth.ok) {
+      return jsonResponse_({
+        ok: false,
+        error: 'PASSCODE_REQUIRED',
+        message: '私密通行碼不正確或已被團長停用，請向團長確認最新通行碼。'
+      });
     }
+
+    if (params.action === 'verify') {
+      return jsonResponse_({ ok: true, memberLabel: auth.memberLabel });
+    }
+
     const file = getSyncFile_();
     const doc = readSyncDoc_(file);
     const meta = {
       ok: true,
+      memberLabel: auth.memberLabel,
       revision: Number(doc.revision) || 0,
       updatedAt: doc.updatedAt || file.getLastUpdated().toISOString(),
       updatedBy: doc.updatedBy || '',
@@ -95,8 +127,13 @@ function doPost(e) {
     const rawBody = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
     const payload = JSON.parse(rawBody);
 
-    if (OPTIONAL_PASSCODE && payload.passcode !== OPTIONAL_PASSCODE) {
-      return jsonResponse_({ ok: false, error: 'PASSCODE_REQUIRED', message: '通行碼不正確，無法寫入 Google Drive' });
+    const auth = verifyPasscode_(payload.passcode);
+    if (!auth.ok) {
+      return jsonResponse_({
+        ok: false,
+        error: 'PASSCODE_REQUIRED',
+        message: '私密通行碼不正確或已被團長停用，無法寫入 Google Drive。'
+      });
     }
     if (!payload.state || typeof payload.state !== 'object') {
       return jsonResponse_({ ok: false, error: 'INVALID_STATE', message: '缺少有效的行程資料內容' });
@@ -121,7 +158,8 @@ function doPost(e) {
 
     const nextRev = currentRev + 1;
     const nowIso = new Date().toISOString();
-    const updatedBy = String(payload.updatedBy || '旅伴').slice(0, 30);
+    const fallbackName = auth.memberLabel || '旅伴';
+    const updatedBy = String(payload.updatedBy || fallbackName).slice(0, 30);
 
     const nextDoc = {
       schemaVersion: 2,
@@ -135,6 +173,7 @@ function doPost(e) {
 
     return jsonResponse_({
       ok: true,
+      memberLabel: auth.memberLabel,
       revision: nextRev,
       updatedAt: nowIso,
       updatedBy: updatedBy,

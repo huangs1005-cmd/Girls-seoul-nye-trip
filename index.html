@@ -7,7 +7,7 @@
   <meta name="description" content="2026/12/30–2027/01/04 韓國首爾跨年 6 天 5 夜清新旅遊網站：UH Continental Seoul 起迄、點到點互動首爾地圖、搭計程車預算試算、起終點兩地天氣對照、現代百貨聖誕村搶票提醒、光化門聖誕市集、滑雪草莓日與每日舒適餐廳 2 選 1。" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23E9F4F8'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='34' fill='%232B7594'%3E%E2%9D%84%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=20261215b" />
+  <link rel="stylesheet" href="./styles.css?v=20261215c" />
 </head>
 <body>
   <header class="site-header" id="siteHeader">
@@ -268,11 +268,40 @@
     </div>
   </div>
 
+  <!-- 私密通行碼門禁畫面（僅核准旅伴可輸入通行碼進入） -->
+  <div class="passcode-gate-overlay" id="passcodeGateOverlay" hidden>
+    <div class="passcode-gate-card" role="dialog" aria-modal="true" aria-labelledby="passcodeGateTitle">
+      <div class="passcode-gate-head">
+        <div class="passcode-gate-icon" aria-hidden="true">🔒</div>
+        <h1 id="passcodeGateTitle">SEOUL 2026→2027 專屬私密行程</h1>
+        <p>此行程由團長設定私密通行碼保護，僅限受核准旅伴瀏覽與同步編輯。</p>
+      </div>
+
+      <div class="passcode-gate-msg" id="passcodeGateMsg" hidden></div>
+
+      <form id="passcodeGateForm" class="modal-form">
+        <label class="field">
+          <span>私密通行碼（向團長取得）</span>
+          <input type="password" name="passcode" placeholder="請輸入核准通行碼" autocomplete="current-password" required />
+        </label>
+        <label class="field">
+          <span>你的暱稱（選填，個人專屬通行碼會自動帶入）</span>
+          <input type="text" name="editorName" placeholder="例如：Daphne、Amy" maxlength="24" />
+        </label>
+        <button type="submit" class="btn btn-primary" id="btnUnlockGate" style="width:100%;padding:10px 14px;">🔓 驗證通行碼並進入行程</button>
+      </form>
+
+      <div class="passcode-gate-footer">
+        <button type="button" class="btn btn-ghost-sm" id="btnOpenSyncFromGate">⚙️ 團長查看 Apps Script 通行碼設定教學</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Google Drive 多人即時同步設定 Modal -->
   <div class="modal-backdrop" id="driveSyncModalBackdrop" hidden>
     <div class="modal-dialog" style="max-width:620px;" role="dialog" aria-modal="true" aria-labelledby="driveSyncModalTitle">
       <div class="modal-header">
-        <h2 id="driveSyncModalTitle">☁️ Google Drive 多人即時同步</h2>
+        <h2 id="driveSyncModalTitle">☁️ Google Drive 私密通行碼同步</h2>
         <button type="button" class="icon-btn" data-close-modal="driveSyncModalBackdrop" aria-label="關閉視窗">✕</button>
       </div>
 
@@ -286,8 +315,8 @@
               <input type="text" name="editorName" placeholder="例如：Daphne、小敏" maxlength="24" />
             </label>
             <label class="field">
-              <span>編輯通行碼（選填，未設請留空）</span>
-              <input type="password" name="passcode" placeholder="若未設定請留空" autocomplete="off" />
+              <span>私密通行碼（必填）</span>
+              <input type="password" name="passcode" placeholder="請輸入團長核准的通行碼" autocomplete="off" />
             </label>
           </div>
 
@@ -297,34 +326,35 @@
           </label>
 
           <div class="sync-actions-grid">
-            <button type="submit" class="btn btn-primary">💾 儲存並連線同步</button>
+            <button type="submit" class="btn btn-primary">💾 儲存並驗證連線</button>
             <button type="button" class="btn btn-soft-blue" id="btnPullFromDrive">↻ 從 Drive 拉取最新</button>
             <button type="button" class="btn btn-soft-green" id="btnPushToDrive">⬆️ 上傳目前內容到 Drive</button>
-            <button type="button" class="btn btn-ghost" id="btnCopySyncShareLink">🔗 複製旅伴同步連結</button>
+            <button type="button" class="btn btn-ghost" id="btnCopySyncShareLink">🔗 複製網站網址</button>
+            <button type="button" class="btn btn-danger-soft" id="btnLockDevice">🔒 登出／鎖定此裝置</button>
           </div>
         </form>
 
         <details class="sync-setup-details" id="driveSetupDetails" open>
           <summary>
-            <span>📖 首次設定教學（30 秒串接你的 Google Drive 資料夾）</span>
+            <span>🔐 團長設定私密通行碼＆撤銷成員教學（30 秒）</span>
             <span style="font-size:11px;font-weight:600;">點擊收合／展開</span>
           </summary>
           <ol class="sync-setup-steps">
             <li>
-              已於你的 Google Drive 建立共用資料檔：
+              你的 Google Drive 雲端檔位置：
               <a href="https://drive.google.com/file/d/1UQ1ChY5gPlXst1flDvsabp4yNEkqTDuG/view" target="_blank" rel="noopener">Daphne Antigravity / seoul-nye-2026-sync.json ↗</a>
             </li>
             <li>
-              點此開啟 <a href="https://script.google.com/home/start" target="_blank" rel="noopener">Google Apps Script ↗</a> → 點左上角「<strong>新專案</strong>」，按下方按鈕複製程式碼並完整貼上取代原本內容，按儲存：
+              前往 <a href="https://script.google.com/home/start" target="_blank" rel="noopener">Google Apps Script ↗</a> 開啟你的專案，按下方複製新版程式碼並貼上取代，<strong>將最上方的 <code>ALLOWED_PASSCODES</code> 改成你核准的私密通行碼</strong>（可共用 1 組，或每人 1 組）後儲存：
               <div style="margin-top:6px;">
-                <button type="button" class="btn btn-soft-blue" id="btnCopyAppsScript" style="padding:5px 11px;font-size:12px;">📋 一鍵複製 Google Apps Script 程式碼（已填入檔案 ID）</button>
+                <button type="button" class="btn btn-soft-blue" id="btnCopyAppsScript" style="padding:5px 11px;font-size:12px;">📋 一鍵複製新版私密通行碼程式碼（已填入檔案 ID）</button>
               </div>
             </li>
             <li>
-              點右上角「<strong>部署 → 新增部署作業</strong>」→ 類型選「<strong>網頁應用程式</strong>」→ 執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」→ 按「部署」完成授權。
+              點右上角「<strong>部署 → 管理部署作業 → ✏️ 編輯</strong>」→ 版本選「<strong>建立新版本</strong>」、執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」→ 按「部署」。（外層設「所有人」僅是讓手機連線抵達驗證大門，沒通過 <code>ALLOWED_PASSCODES</code> 驗證完全看不到也改不到任何資料！）
             </li>
             <li>
-              複製產生的 <code>https://script.google.com/macros/s/.../exec</code> 網址貼入上方欄位按「儲存並連線同步」即可！之後也能把該網址傳給旅伴，或直接貼給我寫進網站預設值讓所有人自動連線。
+              <strong>日後若想撤銷某位成員存取權</strong>：回到 Apps Script 把該組通行碼刪掉，重新「管理部署作業 → 編輯 → 建立新版本 → 部署」，該裝置下次同步就會立刻被自動鎖出並清除快取。
             </li>
           </ol>
         </details>
@@ -345,6 +375,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=20261215b"></script>
+  <script type="module" src="./app.js?v=20261215c"></script>
 </body>
 </html>
